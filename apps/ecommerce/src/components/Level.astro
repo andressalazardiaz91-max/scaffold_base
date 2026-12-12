@@ -1,0 +1,5 @@
+---
+import { LEVELS } from '../../../shared/menu.mjs';
+const { level } = Astro.props;
+---
+<span class={`level ${level}`} title={`Nivel de especialidad ${LEVELS[level].rank} de 3`}><i aria-hidden="true"><b></b></i>{LEVELS[level].label}</span>

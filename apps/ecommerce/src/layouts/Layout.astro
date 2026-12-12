@@ -1,0 +1,60 @@
+---
+import '../../../shared/theme.css';
+import { BRAND } from '../../../shared/menu.mjs';
+const { title, description } = Astro.props;
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <meta name="theme-color" content="#ffe08a" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="wrap">
+    <a href="/" class="brand"><img src="/favicon.svg" alt="" width="36" height="36" />{BRAND}</a>
+    <nav aria-label="Principal">
+      <a href="/#carta">Carta</a>
+      <a href="/#ofertas">Ofertas</a>
+      <a href="/#pedir">Cómo pedir</a>
+    </nav>
+    <a href="/app/" class="btn">Abrir la app</a>
+  </header>
+  <slot />
+  <footer>
+    <div class="wrap">
+      <strong>{BRAND}</strong>
+      <p>Versión de demostración: las órdenes son simuladas y no se cobra nada.</p>
+      <nav aria-label="Pie de página"><a href="/app/">App móvil</a><a href="/admin/">Administración</a></nav>
+    </div>
+  </footer>
+</body>
+</html>
+
+<style is:global>
+  html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  .wrap { width: min(1200px, 100% - 40px); margin-inline: auto; }
+</style>
+<style>
+  header { display: flex; align-items: center; gap: 28px; padding-block: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 800 21px/1 var(--display); text-decoration: none; margin-right: auto; }
+  .brand img { border-radius: 10px; }
+  header nav { display: flex; gap: 24px; font-weight: 600; }
+  nav a { text-decoration: none; padding-block: 10px; }
+  nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  footer { background: var(--ink); color: #fff; padding-block: 36px; }
+  footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; }
+  footer strong { font: 800 20px/1 var(--display); }
+  footer p { flex: 1 1 280px; color: #e6d5cd; font-size: 15px; }
+  footer nav { display: flex; gap: 20px; }
+  footer :focus-visible { outline-color: var(--butter); }
+  @media (max-width: 760px) { header nav { display: none; } header { gap: 12px; } header .btn { padding-inline: 14px; } .brand { font-size: 18px; } }
+</style>

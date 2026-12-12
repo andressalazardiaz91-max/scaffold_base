@@ -1,0 +1,26 @@
+---
+import { formatPrice } from '../../../shared/menu.mjs';
+import { burgerArt } from '../../../shared/burger-art.mjs';
+import Level from './Level.astro';
+const { burger } = Astro.props;
+---
+<li data-level={burger.level}>
+  <div class="art" set:html={burgerArt(burger.layers)} />
+  <div class="row"><Level level={burger.level} /><span class="price">{formatPrice(burger.price)}</span></div>
+  <h3>{burger.name}</h3>
+  <p>{burger.description}</p>
+  <a class="btn line" href={`/burger/${burger.slug}/`} aria-label={`Ver detalles de ${burger.name}`}>Ver detalles</a>
+</li>
+
+<style>
+  li { display: flex; flex-direction: column; gap: 10px; list-style: none; }
+  li[hidden] { display: none; }
+  .art { display: grid; align-items: end; justify-items: center; height: 280px; padding: 18px; border-radius: 20px; background: var(--soft); transition: background .2s; }
+  li:hover .art { background: var(--butter); }
+  .art :global(svg) { width: min(100%, 225px); max-height: 100%; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+  .price { font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+  h3 { font-size: 24px; }
+  p { color: var(--muted); font-size: 15px; flex: 1; }
+  .btn { margin-top: 4px; }
+</style>

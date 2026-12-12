@@ -1,50 +1,38 @@
-const CACHE_NAME = 'nextcollege-pwa-v1';
-const ASSETS_TO_CACHE = [
-  '/app/',
-  '/app/index.html',
-  '/app/manifest.json',
-  '/app/icon-192.svg'
-];
+const CACHE_NAME = 'hamburger-rapid-v1';
+const ASSETS_TO_CACHE = ['/app/', '/app/manifest.json', '/app/icon-192.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log('📱 [Service Worker] Pre-cacheando assets de la PWA');
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            console.log('📱 [Service Worker] Limpiando caché antigua:', key);
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
 });
 
+const save = (request, response) => {
+  if (response.ok) {
+    const copy = response.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+  }
+  return response;
+};
+
 self.addEventListener('fetch', (event) => {
-  if (event.request.url.includes('/api/')) {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+
+  // Páginas: primero la red, para no quedarse con una versión antigua tras un despliegue.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).then((res) => save('/app/', res)).catch(() => caches.match('/app/')));
     return;
   }
-
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('/app/index.html');
-        }
-      });
-    })
-  );
+  // Assets con hash en el nombre: primero la caché.
+  event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((res) => save(request, res))));
 });

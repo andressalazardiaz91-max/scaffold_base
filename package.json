@@ -1,10 +1,10 @@
 {
-  "name": "nextcollege-masterclass-scaffold",
+  "name": "hamburger-rapid",
   "version": "1.0.0",
   "private": true,
-  "description": "Scaffold profesional y Template Repository para webinars y masterclasses: E-commerce (Astro), PWA (React), Admin Dashboard (React), Node.js API y MySQL con CI/CD automatizado en Dokploy.",
+  "description": "Hamburger Rapid: landing (Astro), app móvil (PWA React), panel administrativo (React), API Node.js y MySQL.",
   "scripts": {
-    "install:all": "npm install --prefix apps/ecommerce && npm install --prefix apps/pwa && npm install --prefix apps/admin && npm install --prefix server",
+    "install:all": "cd apps/ecommerce && npm install && cd ../pwa && npm install && cd ../admin && npm install && cd ../../server && npm install",
     "build:ecommerce": "npm run build --prefix apps/ecommerce",
     "build:pwa": "npm run build --prefix apps/pwa",
     "build:admin": "npm run build --prefix apps/admin",

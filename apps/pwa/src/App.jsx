@@ -1,93 +1,187 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BURGERS, formatPrice, quoteOrder } from '../../shared/menu.mjs';
+import { ingredientList } from '../../shared/burger-art.mjs';
+import { MAX_QTY, fetchMenu, load, newId, readDeepLink, save, sendOrder } from './store';
+import { Cart, Menu, Offers, Orders, Profile } from './screens';
+import { Art, Icon, Level, Sheet } from './ui';
+
+const TABS = [['menu', 'Menú'], ['ofertas', 'Ofertas'], ['ordenes', 'Órdenes'], ['perfil', 'Perfil']];
+
+const link = readDeepLink();
 
 export default function App() {
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [tab, setTab] = useState(link.tab);
+  const [menu, setMenu] = useState(BURGERS);
+  const [cart, setCart] = useState(() => load('cart', {}));
+  const [offerId, setOfferId] = useState(() => load('offer', null));
+  const [orders, setOrders] = useState(() => load('orders', []));
+  const [profile, setProfile] = useState(() => load('profile', null) || { id: newId(), name: '' });
+  const [detail, setDetail] = useState(null);
+  const [cartOpen, setCartOpen] = useState(link.cartOpen);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => save('cart', cart), [cart]);
+  useEffect(() => save('offer', offerId), [offerId]);
+  useEffect(() => save('orders', orders), [orders]);
+  useEffect(() => save('profile', profile), [profile]);
+
+  // Si no hay servidor se sigue usando la carta incluida en la app.
+  const refreshMenu = useCallback(() => fetchMenu().then(setMenu).catch(() => {}), []);
+  useEffect(() => { refreshMenu(); }, [refreshMenu]);
+
+  // Reenvía las órdenes hechas sin conexión.
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  const syncing = useRef(false);
+  const hasPending = orders.some((o) => o.status === 'pendiente');
+  useEffect(() => {
+    if (!hasPending) return undefined;
+    const sync = async () => {
+      if (syncing.current) return;
+      syncing.current = true;
+      for (const pending of ordersRef.current.filter((o) => o.status === 'pendiente')) {
+        const result = await sendOrder(pending);
+        if (result.offline) break;
+        const patch = result.order
+          ? { ...result.order, status: 'aceptada', acceptedAt: Date.now() }
+          : { status: 'rechazada', error: result.rejected };
+        setOrders((list) => list.map((o) => (o.ref === pending.ref ? { ...o, ...patch } : o)));
+      }
+      syncing.current = false;
+    };
+    sync();
+    const timer = setInterval(sync, 15000);
+    window.addEventListener('online', sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', sync);
+    };
+  }, [hasPending]);
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    const handleInstallPrompt = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
-
+    const update = () => setOnline(navigator.onLine);
+    const onInstall = (e) => { e.preventDefault(); setInstallPrompt(e); };
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    window.addEventListener('beforeinstallprompt', onInstall);
     return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+      window.removeEventListener('beforeinstallprompt', onInstall);
     };
   }, []);
 
-  const handleInstallClick = async () => {
-    if (!deferredPrompt) {
-      alert('Para instalar esta PWA: En tu navegador selecciona "Instalar aplicación" o "Agregar a pantalla de inicio".');
-      return;
-    }
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    setDeferredPrompt(null);
+  const lines = useMemo(
+    () => menu.filter((b) => cart[b.slug] > 0).map((b) => ({ ...b, qty: cart[b.slug] })),
+    [menu, cart]
+  );
+  const quote = quoteOrder(lines, offerId);
+
+  const setQty = (burger, qty) => setCart((c) => {
+    const next = { ...c };
+    const safe = Math.max(0, Math.min(qty, burger.stock, MAX_QTY));
+    if (safe) next[burger.slug] = safe;
+    else delete next[burger.slug];
+    return next;
+  });
+
+  const go = (id) => {
+    setTab(id);
+    window.scrollTo(0, 0);
   };
 
+  // Devuelve un mensaje si la orden no se aceptó.
+  const confirm = async (name) => {
+    const customer = { id: profile.id, name };
+    setProfile(customer);
+    const draft = {
+      ref: newId(),
+      customer,
+      offerId: quote.offerId,
+      items: lines.map(({ slug, name: burger, price, qty }) => ({ slug, name: burger, price, qty })),
+      subtotal: quote.subtotal,
+      discount: quote.discount,
+      total: quote.total,
+      createdAt: new Date().toISOString()
+    };
+    const result = await sendOrder(draft);
+    if (result.rejected) {
+      refreshMenu();
+      return result.rejected;
+    }
+    const order = result.order
+      ? { ...draft, ...result.order, status: 'aceptada', acceptedAt: Date.now() }
+      : { ...draft, status: 'pendiente' };
+    setOrders((list) => [order, ...list]);
+    setCart({});
+    setOfferId(null);
+    setCartOpen(false);
+    go('ordenes');
+    refreshMenu();
+    return null;
+  };
+
+  const repeat = (order) => {
+    const next = {};
+    order.items.forEach(({ slug, qty }) => {
+      const burger = menu.find((b) => b.slug === slug);
+      if (burger?.stock > 0) next[slug] = Math.min(qty, burger.stock, MAX_QTY);
+    });
+    setCart(next);
+    setCartOpen(true);
+  };
+
+  const shown = menu.find((b) => b.slug === detail);
+  const inCart = shown ? cart[shown.slug] || 0 : 0;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', justifyContent: 'space-between', padding: '28px' }}>
-      {/* Top Header */}
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#38bdf8' }}>📱 PWA MOBILE</span>
-        <span style={{
-          fontSize: '0.75rem',
-          padding: '4px 10px',
-          borderRadius: '12px',
-          fontWeight: '600',
-          background: isOnline ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-          color: isOnline ? '#10b981' : '#ef4444'
-        }}>
-          {isOnline ? '🟢 Online' : '🔴 Offline'}
-        </span>
-      </header>
-
-      {/* Main Center Message */}
-      <main style={{ textAlign: 'center', margin: 'auto 0' }}>
-        <div style={{ fontSize: '3.8rem', marginBottom: '16px' }}>🎓</div>
-        <h1 style={{ fontSize: '2rem', fontWeight: '800', color: 'white', lineHeight: '1.2', marginBottom: '14px' }}>
-          Bienvenidos a NextCollege
-        </h1>
-        <p style={{ color: '#94a3b8', fontSize: '1rem', lineHeight: '1.6', maxWidth: '320px', margin: '0 auto 28px' }}>
-          Aplicación móvil PWA base lista para ser construida en vivo con Inteligencia Artificial.
-        </p>
-
-        {deferredPrompt && (
-          <button
-            onClick={handleInstallClick}
-            style={{
-              background: '#2563eb',
-              color: 'white',
-              border: 'none',
-              padding: '12px 24px',
-              borderRadius: '8px',
-              fontWeight: '700',
-              cursor: 'pointer',
-              fontSize: '0.9rem',
-              boxShadow: '0 10px 20px rgba(37, 99, 235, 0.3)'
-            }}
-          >
-            📲 Instalar App en Inicio
-          </button>
+    <>
+      {!online && <p className="offline" role="status">Sin conexión. Puedes ordenar y lo enviaremos al volver.</p>}
+      <main>
+        {tab === 'menu' && <Menu menu={menu} cart={cart} setQty={setQty} onDetail={setDetail} name={profile.name} />}
+        {tab === 'ofertas' && <Offers offerId={offerId} setOfferId={setOfferId} quote={quote} goMenu={() => go('menu')} />}
+        {tab === 'ordenes' && <Orders orders={orders} repeat={repeat} goMenu={() => go('menu')} />}
+        {tab === 'perfil' && (
+          <Profile profile={profile} setProfile={setProfile} orders={orders}
+            installPrompt={installPrompt} clearInstall={() => setInstallPrompt(null)} />
         )}
       </main>
 
-      {/* Footer Navigation */}
-      <footer style={{ textAlign: 'center', borderTop: '1px solid #1e293b', paddingTop: '18px' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', fontSize: '0.85rem' }}>
-          <a href="/" style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: '600' }}>🌐 E-commerce</a>
-          <span style={{ color: '#475569' }}>&bull;</span>
-          <a href="/admin" style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: '600' }}>⚙️ Panel Admin</a>
-        </div>
-      </footer>
-    </div>
+      <div className="dock">
+        {quote.units > 0 && (
+          <button type="button" className="cartbar" onClick={() => setCartOpen(true)}>
+            <span>Ver mi orden<small>{quote.units} hamburguesa{quote.units === 1 ? '' : 's'}</small></span>
+            <strong>{formatPrice(quote.total)}</strong>
+          </button>
+        )}
+        <nav aria-label="Secciones">
+          {TABS.map(([id, label]) => (
+            <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
+              <Icon name={id} />{label}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {shown && (
+        <Sheet title={shown.name} onClose={() => setDetail(null)}>
+          <div className="detail-art"><Art layers={shown.layers} gap={14} labels /></div>
+          <div className="between"><Level level={shown.level} /><span className="price big">{formatPrice(shown.price)}</span></div>
+          <p>{shown.description}</p>
+          <p className="muted">
+            Lleva {ingredientList(shown.layers).map((i) => i.label.toLowerCase() + (i.count > 1 ? ` ×${i.count}` : '')).join(', ')}.
+          </p>
+          <button type="button" className="btn wide" disabled={inCart >= Math.min(shown.stock, MAX_QTY)}
+            onClick={() => { setQty(shown, inCart + 1); setDetail(null); }}>
+            {shown.stock > 0 ? 'Agregar a mi orden' : 'Agotada'}
+          </button>
+        </Sheet>
+      )}
+      {cartOpen && (
+        <Cart lines={lines} quote={quote} offerId={offerId} setOfferId={setOfferId} setQty={setQty}
+          name={profile.name} confirm={confirm} onClose={() => setCartOpen(false)} />
+      )}
+    </>
   );
 }
