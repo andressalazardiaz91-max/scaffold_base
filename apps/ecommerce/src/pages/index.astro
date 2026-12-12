@@ -1,37 +1,39 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import BurgerCard from '../components/BurgerCard.astro';
-import { BRAND, BURGERS, LEVELS, OFFERS, formatPrice } from '../../../shared/menu.mjs';
-import { burgerArt } from '../../../shared/burger-art.mjs';
+import { BRAND, BURGERS, LEVELS, OFFERS, formatPrice, photoOf } from '../../../shared/menu.mjs';
 
 const king = BURGERS[0];
-const art = (slug) => burgerArt(BURGERS.find((b) => b.slug === slug).layers);
 const steps = [
-  ['Elige', 'Mira la carta y abre los detalles para ver cada ingrediente.'],
+  ['Elige', 'Mira la carta y compara ingredientes, proteínas y grasas.'],
   ['Arma tu orden', 'En la app ajustas cantidades y aplicas una oferta.'],
   ['Síguela', 'Confirma y mira cómo avanza desde la pestaña Órdenes.']
 ];
 ---
 
-<Layout title={`${BRAND} | Hamburguesas a la plancha`} description="Hamburguesas clásicas y especiales a la plancha. Mira la carta y arma tu orden desde la app.">
+<Layout title={`${BRAND} | Hamburguesas a la plancha`} description="Hamburguesas clásicas y especiales a la plancha. Mira la carta con sus proteínas y grasas, y arma tu orden desde la app.">
   <main>
     <section class="hero">
       <div class="wrap">
         <div class="copy">
-          <h1>Hamburguesas a la plancha, sin hacer cola</h1>
-          <p>Diez burgers, de la Clásica Sencilla a la Triple Rapid. Arma tu orden desde el celular.</p>
+          <h1>Hamburguesas a toda velocidad</h1>
+          <p>Diez burgers a la plancha, de la Clásica Sencilla a la Triple Rapid. Arma tu orden desde el celular.</p>
           <div class="cta"><a class="btn" href="#carta">Ver la carta</a><a class="btn line" href="/app/">Pedir en la app</a></div>
         </div>
         <a class="king" href={`/burger/${king.slug}/`}>
-          <div set:html={burgerArt(king.layers, { gap: 5 })} />
+          <div class="sunset"><img src="/burgers/portada.webp" alt="" width="679" height="907" fetchpriority="high" /></div>
           <span><strong>{king.name}</strong>{formatPrice(king.price)}</span>
         </a>
       </div>
     </section>
+    <div class="checker" aria-hidden="true"></div>
 
     <section id="carta" class="wrap menu">
       <div class="head">
-        <h2>La carta</h2>
+        <div>
+          <h2>La carta</h2>
+          <p>Cada bloque de las barras son 10 g. Valores estimados por hamburguesa.</p>
+        </div>
         <div class="filters" role="group" aria-label="Filtrar por nivel de especialidad">
           <button type="button" data-filter="todas" aria-pressed="true">Todas</button>
           {Object.entries(LEVELS).map(([id, l]) => <button type="button" data-filter={id} aria-pressed="false">{l.label}</button>)}
@@ -46,28 +48,30 @@ const steps = [
         <ul>
           {OFFERS.map((o) => (
             <li>
+              <img src={photoOf(o.art)} alt="" width="1000" height="1000" loading="lazy" decoding="async" />
               <div class="value">−{o.value}</div>
               <h3>{o.title}</h3>
               <p>{o.description}</p>
-              <a href={`/app/?oferta=${o.id}`}>Usar esta oferta</a>
-              <div class="pic" set:html={art(o.art)} />
+              <a class="btn line" href={`/app/?oferta=${o.id}`} aria-label={`Usar la oferta ${o.title}`}>Usar esta oferta</a>
             </li>
           ))}
         </ul>
       </div>
     </section>
 
-    <section id="pedir" class="wrap how">
-      <h2>Pide en tres pasos</h2>
-      <ol>{steps.map(([t, d]) => <li><h3>{t}</h3><p>{d}</p></li>)}</ol>
-      <a class="btn" href="/app/">Empezar mi orden</a>
+    <section id="pedir" class="how">
+      <div class="wrap">
+        <h2>Pide en tres pasos</h2>
+        <ol>{steps.map(([t, d]) => <li><h3>{t}</h3><p>{d}</p></li>)}</ol>
+        <a class="btn" href="/app/">Empezar mi orden</a>
+      </div>
     </section>
   </main>
 </Layout>
 
 <script>
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
-  const cards = document.querySelectorAll<HTMLElement>('[data-level]');
+  const cards = document.querySelectorAll<HTMLElement>('li[data-level]');
   buttons.forEach((btn) => btn.addEventListener('click', () => {
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
     cards.forEach((c) => { c.hidden = btn.dataset.filter !== 'todas' && c.dataset.level !== btn.dataset.filter; });
@@ -76,48 +80,52 @@ const steps = [
 
 <style>
   .hero { background: var(--butter); overflow: hidden; }
-  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; align-items: center; padding-block: clamp(32px, 5vw, 64px); }
-  h1 { font-size: clamp(38px, 5.6vw, 72px); font-weight: 900; letter-spacing: -.02em; }
-  .copy p { font-size: 19px; margin-block: 20px 28px; max-width: 34em; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
-  .king { position: relative; display: grid; justify-items: center; text-decoration: none; isolation: isolate; }
-  .king::before { content: ''; position: absolute; z-index: -1; width: min(92%, 480px); aspect-ratio: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: var(--butter-deep); }
-  .king div { width: min(100%, 430px); }
-  .king :global(svg) { width: 100%; }
-  .king span { display: flex; gap: 12px; margin-top: 6px; padding: 10px 18px; border-radius: 12px; background: #fff; font-weight: 700; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; padding-block: clamp(28px, 4vw, 52px); }
+  h1 { font-size: clamp(46px, 7.4vw, 96px); line-height: .95; }
+  .copy p { font-size: 19px; margin-block: 22px 28px; max-width: 32em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 16px; }
+  .king { display: grid; justify-items: center; text-decoration: none; }
+  .king .sunset { width: 100%; max-width: 500px; aspect-ratio: 1; }
+  .king span { position: relative; display: flex; gap: 12px; margin-top: 4px; padding: 9px 18px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; box-shadow: 4px 4px 0 var(--ink); font-weight: 700; }
+  .checker { height: 24px; background: var(--checker); }
 
-  h2 { font-size: clamp(32px, 4vw, 48px); }
+  h2 { font-size: clamp(38px, 5vw, 60px); }
   .menu { padding-block: clamp(44px, 6vw, 84px); }
-  .head { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; margin-bottom: 30px; }
+  .head { display: flex; flex-wrap: wrap; gap: 18px; align-items: end; justify-content: space-between; margin-bottom: 34px; }
+  .head p { color: var(--muted); margin-top: 8px; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; }
-  .filters button { min-height: 44px; padding: 8px 16px; border: 2px solid var(--line); border-radius: 12px; background: #fff; font-weight: 600; }
-  .filters button:hover { border-color: var(--ink); }
-  .filters button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .menu ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 44px 24px; padding: 0; }
-  .menu ul > :global(li) { flex: 0 1 calc((100% - 72px) / 4); min-width: 230px; }
+  .filters button { min-height: 44px; padding: 8px 16px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; font-weight: 700; }
+  .filters button:hover { background: var(--butter); }
+  .filters button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+  .menu ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 52px 24px; padding: 0; }
+  .menu ul > :global(li) { flex: 0 1 calc((100% - 72px) / 4); min-width: 240px; }
   /* 10 tarjetas: 2 grandes + 8 en filas de 4, sin huecos */
-  @media (min-width: 1040px) { .menu ul > :global(li:nth-child(-n+2)) { flex-basis: calc((100% - 24px) / 2); } }
-  @media (max-width: 620px) { .menu ul > :global(li) { flex-basis: 100%; } }
+  @media (min-width: 1060px) {
+    .menu ul > :global(li:nth-child(-n+2)) { flex-basis: calc((100% - 24px) / 2); }
+    .menu ul > :global(li:nth-child(-n+2) .photo img) { height: 400px; }
+    .menu ul > :global(li:first-child .photo img) { object-fit: contain; background: #eaeaea; }
+  }
+  @media (max-width: 640px) { .menu ul > :global(li) { flex-basis: 100%; } }
 
-  .offers { background: var(--red); color: #fff; padding-block: clamp(44px, 6vw, 84px); }
-  .offers :focus-visible { outline-color: var(--butter); }
-  .offers ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px; padding: 0; margin-top: 30px; }
-  .offers li { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; list-style: none; overflow: hidden; padding: 26px 26px 150px; border-radius: 20px; background: #fff; color: var(--ink); }
-  .value { font: 900 64px/1 var(--display); color: var(--red); letter-spacing: -.03em; }
-  .offers h3, .how h3 { font-size: 24px; }
+  .offers { background: var(--teal); padding-block: clamp(44px, 6vw, 84px); }
+  .offers ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 28px; padding: 0; margin-top: 30px; }
+  .offers li { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; list-style: none; overflow: hidden; padding: 0 24px 26px; border: 3px solid var(--ink); border-radius: 18px; background: #fff; box-shadow: 8px 8px 0 var(--ink); }
+  .offers img { align-self: stretch; width: calc(100% + 48px); max-width: none; height: 190px; object-fit: cover; margin: 0 -24px; border-bottom: 3px solid var(--ink); }
+  .value { font: 400 76px/1 var(--display); color: var(--red); margin-top: 6px; }
+  .offers h3, .how h3 { font-size: 28px; }
   .offers p { flex: 1; }
-  .offers a { font-weight: 700; padding-block: 8px; text-underline-offset: 4px; }
-  .offers li :focus-visible { outline-color: var(--red); }
-  .pic { position: absolute; right: -24px; top: calc(100% - 130px); width: 230px; pointer-events: none; }
+  .offers .btn { margin-top: 8px; }
+  .offers h2 + ul :focus-visible { outline-color: var(--red); }
 
-  .how { padding-block: clamp(44px, 6vw, 84px); }
-  .how ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 28px; margin-block: 28px 32px; padding: 0; list-style: none; counter-reset: s; }
-  .how li { counter-increment: s; border-top: 3px solid var(--ink); padding-top: 16px; }
-  .how li h3::before { content: counter(s) '. '; }
-  .how li p { color: var(--muted); margin-top: 6px; }
+  .how { background: var(--soft); padding-bottom: clamp(44px, 6vw, 84px); }
+  .how::before { content: ''; display: block; height: 72px; margin-bottom: 24px; background: var(--confetti); }
+  .how ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 24px; margin-block: 28px 36px; padding: 0; list-style: none; counter-reset: s; }
+  .how li { counter-increment: s; padding: 20px 22px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; }
+  .how li h3::before { content: counter(s) '. '; color: var(--red); }
+  .how li p { color: var(--muted); margin-top: 8px; }
 
   @media (max-width: 820px) {
-    .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-    .king div { width: min(84%, 340px); }
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .king .sunset { max-width: 330px; }
   }
 </style>

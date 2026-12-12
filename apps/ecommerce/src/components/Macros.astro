@@ -1,0 +1,8 @@
+---
+import { macrosOf } from '../../../shared/menu.mjs';
+const { protein, fat } = macrosOf(Astro.props.layers);
+---
+<dl class="macros">
+  <div class="protein" style={`--v:${protein}`}><dt>Proteínas</dt><dd>{protein} g</dd></div>
+  <div class="fat" style={`--v:${fat}`}><dt>Grasas</dt><dd>{fat} g</dd></div>
+</dl>

@@ -81,6 +81,16 @@ async function seedBurgers(conn) {
   }
 }
 
+// Textos e ingredientes salen siempre de menu.mjs, para que coincidan con las fotos. Precio y stock no se tocan.
+async function syncContent(conn) {
+  for (const b of menu.BURGERS) {
+    await conn.query(
+      'UPDATE burgers SET name = ?, level = ?, description = ?, layers = ? WHERE slug = ?',
+      [b.name, b.level, b.description, JSON.stringify(b.layers), b.slug]
+    );
+  }
+}
+
 // Verifica la conexión, crea las tablas y siembra la carta si está vacía.
 async function openPool(candidate) {
   let conn;
@@ -91,6 +101,8 @@ async function openPool(candidate) {
     if (rows[0].count === 0) {
       console.log(`🌱 [DB] Sembrando la carta (${menu.BURGERS.length} hamburguesas)...`);
       await seedBurgers(conn);
+    } else {
+      await syncContent(conn);
     }
     conn.release();
   } catch (error) {
@@ -200,7 +212,7 @@ function seedDemoOrders() {
 // --- Carta ---
 function toBurger(row) {
   let layers = [];
-  try { layers = JSON.parse(row.layers); } catch { /* fila editada a mano: se muestra sin ilustración */ }
+  try { layers = JSON.parse(row.layers); } catch { /* fila editada a mano: se muestra sin ingredientes */ }
   return { ...row, price: Number(row.price), layers };
 }
 

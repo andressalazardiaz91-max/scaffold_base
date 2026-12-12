@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BURGERS, formatPrice, quoteOrder } from '../../shared/menu.mjs';
-import { ingredientList } from '../../shared/burger-art.mjs';
+import { BURGERS, formatPrice, ingredientList, quoteOrder } from '../../shared/menu.mjs';
 import { MAX_QTY, fetchMenu, load, newId, readDeepLink, save, sendOrder } from './store';
 import { Cart, Menu, Offers, Orders, Profile } from './screens';
-import { Art, Icon, Level, Sheet } from './ui';
+import { Icon, Level, Macros, Photo, Sheet } from './ui';
 
 const TABS = [['menu', 'Menú'], ['ofertas', 'Ofertas'], ['ordenes', 'Órdenes'], ['perfil', 'Perfil']];
 
@@ -166,9 +165,11 @@ export default function App() {
 
       {shown && (
         <Sheet title={shown.name} onClose={() => setDetail(null)}>
-          <div className="detail-art"><Art layers={shown.layers} gap={14} labels /></div>
+          <Photo slug={shown.slug} mini={false} />
           <div className="between"><Level level={shown.level} /><span className="price big">{formatPrice(shown.price)}</span></div>
           <p>{shown.description}</p>
+          <Macros layers={shown.layers} />
+          <p className="muted">Valores estimados. Cada bloque son 10 g.</p>
           <p className="muted">
             Lleva {ingredientList(shown.layers).map((i) => i.label.toLowerCase() + (i.count > 1 ? ` ×${i.count}` : '')).join(', ')}.
           </p>

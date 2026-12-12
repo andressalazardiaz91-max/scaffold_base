@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BRAND, LEVELS, formatPrice } from '../../shared/menu.mjs';
-import { burgerArt } from '../../shared/burger-art.mjs';
+import { BRAND, LEVELS, formatPrice, macrosOf, photoOf } from '../../shared/menu.mjs';
 
 const REFRESH_MS = 10000;
 const LOW_STOCK = 10;
@@ -270,15 +269,18 @@ function Burgers({ burgers, sold }) {
       {shown.length === 0 ? <p className="empty">No hay hamburguesas disponibles.</p> : (
         <div className="scroll">
           <table className="burgers">
-            <thead><tr><th>Hamburguesa</th><th>Nivel</th><th className="num">Precio</th><th className="num">Vendidas</th><th className="num">Stock</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Hamburguesa</th><th>Nivel</th><th className="num">Precio</th><th className="num">Proteínas</th><th className="num">Grasas</th><th className="num">Vendidas</th><th className="num">Stock</th><th>Estado</th></tr></thead>
             <tbody>
               {shown.map((b) => {
                 const [tone, icon, label] = stockState(b.stock);
+                const { protein, fat } = macrosOf(b.layers);
                 return (
                   <tr key={b.id}>
-                    <th scope="row"><div className="name"><span dangerouslySetInnerHTML={{ __html: burgerArt(b.layers) }} />{b.name}</div></th>
+                    <th scope="row"><div className="name"><img src={photoOf(b.slug, { mini: true })} alt="" width="52" height="52" loading="lazy" />{b.name}</div></th>
                     <td><span className={`level ${b.level}`}><i aria-hidden="true"><b /></i>{LEVELS[b.level]?.label || b.level}</span></td>
                     <td className="num">{formatPrice(b.price)}</td>
+                    <td className="num">{protein} g</td>
+                    <td className="num">{fat} g</td>
                     <td className="num">{sold[b.slug] || 0}</td>
                     <td className="num">{b.stock}</td>
                     <td><span className={`state ${tone}`}><b aria-hidden="true">{icon}</b>{label}</span></td>

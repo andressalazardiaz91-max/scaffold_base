@@ -24,9 +24,11 @@ Con Docker: `docker build -t hamburger-rapid . && docker run -p 3000:3000 -e ADM
 ## Cambiar la carta
 
 `apps/shared/menu.mjs` contiene hamburguesas, precios, ofertas y moneda. `apps/shared/theme.css` contiene la paleta.
-Las ilustraciones se generan a partir de los ingredientes (`layers`) de cada hamburguesa.
+Las proteínas y grasas se suman a partir de los ingredientes (`layers`) de cada hamburguesa. Son **valores estimados** (`INGREDIENTS`): cámbialos por los de tus proveedores.
 
-Si ya hay una base MySQL sembrada, aplica los cambios con `POST /api/reset` (requiere sesión de administrador): restablece carta y stock, y conserva órdenes y clientes.
+Las fotos están en `apps/ecommerce/public/burgers`: `<slug>.webp` (1000 px) y `<slug>-mini.webp` (420 px). Provienen de [Unsplash](https://unsplash.com/license), de uso comercial gratuito.
+
+Los textos e ingredientes se actualizan solos en MySQL al arrancar. Para aplicar también precios, stock u hamburguesas nuevas, usa `POST /api/reset` (requiere sesión de administrador), que restablece carta y stock y conserva órdenes y clientes.
 
 ## Base de datos
 

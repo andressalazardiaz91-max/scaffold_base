@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BURGERS, LEVELS, OFFERS, formatPrice } from '../../shared/menu.mjs';
 import { MAX_QTY } from './store';
-import { Art, Level, Sheet, Stepper } from './ui';
+import { Level, Macros, Photo, Sheet, Stepper } from './ui';
 
 // Avance simulado de la orden: [estado, segundos desde que se aceptó]
 const STEPS = [['Recibida', 0], ['En la plancha', 20], ['Lista', 60]];
@@ -13,8 +13,9 @@ export function Menu({ menu, cart, setQty, onDetail, name }) {
     <>
       <header className="top">
         <h1>{name ? `${name.split(' ')[0]}, ¿qué se te antoja?` : '¿Qué se te antoja hoy?'}</h1>
-        <div className="top-art"><Art layers={BURGERS[0].layers} /></div>
+        <div className="sunset"><img src="/burgers/portada.webp" alt="" width="679" height="907" /></div>
       </header>
+      <div className="checker" aria-hidden="true" />
       <div className="chips" role="group" aria-label="Filtrar por nivel">
         {[['todas', { label: 'Todas' }], ...Object.entries(LEVELS)].map(([id, l]) => (
           <button type="button" key={id} aria-pressed={level === id} onClick={() => setLevel(id)}>{l.label}</button>
@@ -28,11 +29,12 @@ export function Menu({ menu, cart, setQty, onDetail, name }) {
           else if (qty > 0) action = <Stepper qty={qty} max={Math.min(b.stock, MAX_QTY)} name={b.name} onChange={(n) => setQty(b, n)} />;
           return (
             <li key={b.slug} className={b.stock > 0 ? '' : 'out'}>
-              <button type="button" className="open" onClick={() => onDetail(b.slug)} aria-label={`Ver detalles de ${b.name}`}><Art layers={b.layers} /></button>
+              <button type="button" className="open" onClick={() => onDetail(b.slug)} aria-label={`Ver detalles de ${b.name}`}><Photo slug={b.slug} /></button>
               <div>
                 <h2>{b.name}</h2>
                 <Level level={b.level} />
                 <p className="muted clamp">{b.description}</p>
+                <Macros layers={b.layers} />
                 <div className="between"><span className="price">{formatPrice(b.price)}</span>{action}</div>
               </div>
             </li>
@@ -55,7 +57,7 @@ export function Offers({ offerId, setOfferId, quote, goMenu }) {
             <li key={o.id} className={active ? 'active' : ''}>
               <span className="value">−{o.value}</span>
               <div><h2>{o.title}</h2><p>{o.description}</p></div>
-              <div className="offer-art"><Art layers={BURGERS.find((b) => b.slug === o.art).layers} /></div>
+              <Photo slug={o.art} />
               {active && <p className="state" role="status">{quote.missing || `Aplicada: ahorras ${formatPrice(quote.discount)}.`}</p>}
               <button type="button" className={active ? 'btn line' : 'btn'} onClick={() => setOfferId(active ? null : o.id)}>
                 {active ? 'Quitar' : 'Usar oferta'}
@@ -103,7 +105,7 @@ export function Cart({ lines, quote, offerId, setOfferId, setQty, name, confirm,
         <ul className="cart">
           {lines.map((l) => (
             <li key={l.slug}>
-              <Art layers={l.layers} />
+              <Photo slug={l.slug} />
               <div><strong>{l.name}</strong><span className="muted">{formatPrice(l.price * l.qty)}</span></div>
               <Stepper qty={l.qty} max={Math.min(l.stock, MAX_QTY)} name={l.name} onChange={(n) => setQty(l, n)} />
             </li>
@@ -142,7 +144,7 @@ export function Orders({ orders, repeat, goMenu }) {
       <section className="pad">
         <h1>Órdenes</h1>
         <div className="empty">
-          <Art layers={['bunTop', 'bunBottom']} gap={34} />
+          <div className="sunset"><img src="/burgers/portada.webp" alt="" width="679" height="907" /></div>
           <p>Aquí verás tus órdenes y cómo avanzan.</p>
           <button type="button" className="btn" onClick={goMenu}>Elegir del menú</button>
         </div>
@@ -214,7 +216,7 @@ export function Profile({ profile, setProfile, orders, installPrompt, clearInsta
       </dl>
       {favorite && (
         <div className="favorite">
-          <Art layers={favorite.layers} />
+          <Photo slug={favorite.slug} />
           <div><span>Tu favorita</span><h2>{favorite.name}</h2></div>
         </div>
       )}

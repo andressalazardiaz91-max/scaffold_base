@@ -2,8 +2,8 @@
 import Layout from '../../layouts/Layout.astro';
 import BurgerCard from '../../components/BurgerCard.astro';
 import Level from '../../components/Level.astro';
-import { BRAND, BURGERS, formatPrice } from '../../../../shared/menu.mjs';
-import { burgerArt, ingredientList } from '../../../../shared/burger-art.mjs';
+import Macros from '../../components/Macros.astro';
+import { BRAND, BURGERS, formatPrice, ingredientList, photoOf } from '../../../../shared/menu.mjs';
 
 export function getStaticPaths() {
   return BURGERS.map((burger) => ({ params: { slug: burger.slug }, props: { burger } }));
@@ -22,11 +22,15 @@ const others = [1, 2, 3].map((n) => BURGERS[(at + n) % BURGERS.length]);
           <h1>{burger.name}</h1>
           <div class="meta"><span class="price">{formatPrice(burger.price)}</span><Level level={burger.level} /></div>
           <p class="lead">{burger.description}</p>
+          <div class="panel">
+            <Macros layers={burger.layers} />
+            <small>Valores estimados por hamburguesa. Cada bloque son 10 g.</small>
+          </div>
           <h2>Qué lleva</h2>
           <ul>{ingredientList(burger.layers).map((i) => <li>{i.label}{i.count > 1 && <strong> ×{i.count}</strong>}</li>)}</ul>
           <a class="btn" href={`/app/?agregar=${burger.slug}`}>Agregar en la app</a>
         </div>
-        <div class="art" set:html={burgerArt(burger.layers, { gap: 18, labels: true })} />
+        <img class="photo" src={photoOf(burger.slug)} alt={`Foto de ${burger.name}`} width="1000" height="1000" />
       </div>
     </section>
     <section class="wrap more">
@@ -37,20 +41,24 @@ const others = [1, 2, 3].map((n) => BURGERS[(at + n) % BURGERS.length]);
 </Layout>
 
 <style>
-  .top { background: var(--butter); }
-  .top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; align-items: center; padding-block: clamp(28px, 4vw, 56px); }
+  .top { background: var(--butter); overflow: hidden; }
+  .top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; padding-block: clamp(28px, 4vw, 56px); }
   .back { display: inline-block; padding-block: 10px; font-weight: 600; text-underline-offset: 4px; }
-  h1 { font-size: clamp(38px, 5vw, 64px); font-weight: 900; letter-spacing: -.02em; margin-top: 8px; }
+  h1 { font-size: clamp(46px, 6vw, 80px); line-height: .95; margin-top: 8px; }
   .meta { display: flex; align-items: center; gap: 16px; margin-block: 18px; }
   .meta :global(.level.especial) { background: #fff; }
-  .price { font: 800 34px/1 var(--display); }
+  .price { font: 400 44px/1 var(--display); }
   .lead { font-size: 18px; max-width: 34em; }
-  .copy h2 { font-size: 20px; margin-block: 24px 10px; }
+  .panel { max-width: 460px; margin-top: 22px; padding: 18px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 6px 6px 0 var(--ink); }
+  .panel :global(.macros > div) { grid-template-columns: 90px minmax(0, 1fr) 56px; font-size: 17px; }
+  .panel :global(.macros > div)::after { height: 18px; }
+  .panel small { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .copy h2 { font-size: 26px; margin-block: 28px 10px; }
   .copy ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; margin-bottom: 28px; }
   .copy li { background: #fff; border-radius: 8px; padding: 6px 12px; font-size: 15px; }
-  .art :global(svg) { width: 100%; max-height: 640px; }
+  .photo { width: calc(100% - 14px); height: auto; border: 4px solid var(--ink); border-radius: 22px; box-shadow: 7px 7px 0 var(--pink), 14px 14px 0 var(--teal); }
   .more { padding-block: clamp(40px, 5vw, 72px); }
-  .more h2 { font-size: 32px; margin-bottom: 24px; }
-  .more ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 32px 24px; padding: 0; }
-  @media (max-width: 820px) { .top .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+  .more h2 { font-size: 42px; margin-bottom: 26px; }
+  .more ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 40px 24px; padding: 0; }
+  @media (max-width: 820px) { .top .wrap { grid-template-columns: minmax(0, 1fr); gap: 28px; } .photo { order: -1; } }
 </style>

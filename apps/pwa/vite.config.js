@@ -8,6 +8,6 @@ export default defineConfig({
   server: {
     // apps/shared vive fuera de esta app
     fs: { allow: ['..'] },
-    proxy: { '/api': 'http://localhost:3000' }
+    proxy: { '/api': 'http://localhost:3000', '/burgers': 'http://localhost:3000' }
   }
 });

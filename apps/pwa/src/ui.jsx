@@ -1,10 +1,17 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { LEVELS } from '../../shared/menu.mjs';
-import { burgerArt } from '../../shared/burger-art.mjs';
+import React, { useEffect, useRef } from 'react';
+import { LEVELS, macrosOf, photoOf } from '../../shared/menu.mjs';
 
-export function Art({ layers, gap, labels }) {
-  const html = useMemo(() => ({ __html: burgerArt(layers, { gap, labels }) }), [layers, gap, labels]);
-  return <div className="art" dangerouslySetInnerHTML={html} />;
+// Decorativa: el nombre siempre va escrito al lado.
+export const Photo = ({ slug, mini = true }) => <img className="photo" src={photoOf(slug, { mini })} alt="" />;
+
+export function Macros({ layers }) {
+  const { protein, fat } = macrosOf(layers);
+  return (
+    <dl className="macros">
+      <div className="protein" style={{ '--v': protein }}><dt>Proteínas</dt><dd>{protein} g</dd></div>
+      <div className="fat" style={{ '--v': fat }}><dt>Grasas</dt><dd>{fat} g</dd></div>
+    </dl>
+  );
 }
 
 export function Level({ level }) {
