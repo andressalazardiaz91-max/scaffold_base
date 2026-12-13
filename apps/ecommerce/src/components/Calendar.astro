@@ -11,7 +11,7 @@ import { WEEKDAYS } from '../../../shared/account.mjs';
     <thead><tr>{WEEKDAYS.map(([short, long]) => <th scope="col" abbr={long}>{short}</th>)}</tr></thead>
     <tbody></tbody>
   </table>
-  <ul class="key"><li><i class="on"></i>Iniciaste sesión</li><li><i class="now"></i>Hoy</li></ul>
+  <ul class="key"><li><i class="on"></i>Entraste</li><li><i class="now"></i>Hoy</li></ul>
 </div>
 
 <script>
@@ -32,7 +32,7 @@ import { WEEKDAYS } from '../../../shared/account.mjs';
     box.querySelector('tbody')!.innerHTML = monthWeeks(month).map((week) => `<tr>${week.map((day) => {
       if (!day) return '<td></td>';
       const on = visits.has(day);
-      const label = `${dayLabel(day)}${day === today ? ', hoy' : ''}${on ? ', iniciaste sesión' : ''}`;
+      const label = `${dayLabel(day)}${day === today ? ', hoy' : ''}${on ? ', entraste' : ''}`;
       return `<td><span class="day${on ? ' on' : ''}${day === today ? ' today' : ''}" role="img" aria-label="${label}">${Number(day.slice(8))}</span></td>`;
     }).join('')}</tr>`).join('');
   }

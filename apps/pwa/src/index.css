@@ -25,10 +25,9 @@ main > .alert, .note { margin: 12px 20px; }
 .hello .ring { width: 92px; flex: none; }
 .hello strong { font: 400 25px/1.15 var(--display); }
 .access .form { padding: 26px 20px 40px; }
-.access .link { justify-self: center; }
 
 /* Perfil */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 20px 20px 0; gap: 10px; }
+.stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: 12px; gap: 10px; }
 .stats dt, .data dt { font-size: 14px; color: var(--muted); }
 .stats dd { font-size: 21px; font-weight: 700; }
 .data { margin-block: 12px 20px; }
@@ -36,6 +35,19 @@ main > .alert, .note { margin: 12px 20px; }
 .data div:last-child { border-bottom: 1px solid var(--line); }
 .data dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 section .form { margin-top: 14px; }
+section .note { margin: 14px 0 0; font-weight: 500; }
+.sups { display: grid; gap: 10px; margin-block: 12px; padding: 0; list-style: none; }
+.sups li { display: grid; gap: 3px; padding: 14px 16px; border-radius: 16px; background: var(--soft); }
+.sups a { width: fit-content; padding-block: 6px; color: var(--corn); font-weight: 600; text-underline-offset: 4px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; padding: 0; list-style: none; text-align: center; font-size: 14px; color: var(--muted); }
+.week li { display: grid; gap: 4px; }
+.week .num { min-height: 22px; color: var(--ink); font-weight: 700; }
+.week .col { display: flex; align-items: end; justify-content: center; height: 110px; border-bottom: 1px solid var(--field); }
+.week b { width: 24px; border-radius: 4px 4px 0 0; background: var(--corn); }
+.erase { display: grid; gap: 10px; padding: 18px; border-radius: 18px; background: var(--soft); }
+.meter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; }
+.meter div { flex-basis: 100%; height: 10px; border-radius: 5px; background: var(--leaf); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 5px; background: var(--corn); }
 .foot { display: flex; justify-content: space-between; }
 
 /* Comida */

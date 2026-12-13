@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import Calendar from '../components/Calendar.astro';
 import DishCard from '../components/DishCard.astro';
+import Plan from '../components/Plan.astro';
 import Parts from '../components/Parts.astro';
 import Ring from '../components/Ring.astro';
 import { BRAND, DISHES, PREFERENCES, nutritionOf } from '../../../shared/dishes.mjs';
@@ -17,13 +18,13 @@ const stars = prefs.map(([id]) => DISHES.find((d) => d.preference === id));
       <div class="wrap">
         <div class="copy">
           <h1>Platos peruanos en su porción justa</h1>
-          <p>Doce recetas con sus calorías, cuánto servir de cada cosa y cómo prepararlas. Elige cómo comes:</p>
+          <p>Ingresa tus datos y te decimos qué plato te conviene, cuánto servirte y cómo prepararlo. Elige cómo comes:</p>
           <div class="choose" role="group" aria-label="Elige tu tipo de comida">
             {prefs.map(([id, p], i) => (
               <button type="button" data-choose={id} aria-pressed={i === 0 ? 'true' : 'false'}><Fragment set:html={prefIcon(id)} /><span><b>{p.label}</b>{p.note}</span></button>
             ))}
           </div>
-          <a class="btn" href="#platos">Ver los platos</a>
+          <div class="cta"><button type="button" class="btn" data-go>Recomiéndame platos</button><a class="btn line" href="#platos">Ver los 12 platos</a></div>
         </div>
         <div class="stage" aria-live="polite">
           {stars.map((dish, i) => (
@@ -36,11 +37,13 @@ const stars = prefs.map(([id]) => DISHES.find((d) => d.preference === id));
       </div>
     </section>
 
+    <Plan />
+
     <section id="platos" class="wrap dishes">
       <div class="head">
         <div>
           <h2>Elige qué cocinar hoy</h2>
-          <p>El anillo de cada foto muestra cómo se reparte el plato. Porciones para una persona.</p>
+          <p>El anillo de cada foto muestra cómo se reparte el plato. Aquí ves la porción base para una persona.</p>
         </div>
         <div class="filters" role="group" aria-label="Filtrar por tipo de comida">
           <button type="button" data-filter="todos" aria-pressed="true">Todos</button>
@@ -55,12 +58,12 @@ const stars = prefs.map(([id]) => DISHES.find((d) => d.preference === id));
         <div>
           <h2>Tu calendario</h2>
           <div data-out>
-            <p>Cada día que inicias sesión queda marcado. Así ves tu constancia de un vistazo.</p>
-            <div class="cta"><button type="button" class="btn" data-go="register">Crear cuenta</button><button type="button" class="btn line" data-go="login">Iniciar sesión</button></div>
+            <p>Cada día que entras queda marcado. Así ves tu constancia de un vistazo.</p>
+            <div class="cta"><button type="button" class="btn" data-go>Ingresar mis datos</button></div>
           </div>
           <div data-in hidden>
             <p></p>
-            <dl class="facts"><div><dt>Racha actual</dt><dd data-streak></dd></div><div><dt>Días con sesión</dt><dd data-days></dd></div><div><dt>Platos elegidos</dt><dd data-picks></dd></div></dl>
+            <dl class="facts"><div><dt>Racha actual</dt><dd data-streak></dd></div><div><dt>Días que entraste</dt><dd data-days></dd></div><div><dt>Platos elegidos</dt><dd data-picks></dd></div></dl>
             <div class="cta"><a class="btn" href="/app/">Ver mis platos en la app</a></div>
           </div>
         </div>
@@ -72,7 +75,7 @@ const stars = prefs.map(([id]) => DISHES.find((d) => d.preference === id));
 
 <script>
   import { streakOf } from '../../../shared/account.mjs';
-  import { askLogin, onAccount } from '../scripts/session';
+  import { askProfile, onAccount } from '../scripts/session';
 
   const all = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
   const press = (group: HTMLElement[], key: string, value: string) => group.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key] === value)));
@@ -88,15 +91,24 @@ const stars = prefs.map(([id]) => DISHES.find((d) => d.preference === id));
   }
   all('[data-filter]').forEach((b) => b.addEventListener('click', () => filter(b.dataset.filter!)));
   all('[data-choose]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.choose!)));
-  all('[data-go]').forEach((b) => b.addEventListener('click', () => askLogin(b.dataset.go as 'login' | 'register')));
+  const planBox = document.querySelector('#plan')!;
+  const chosen = () => document.querySelector<HTMLElement>('[data-choose][aria-pressed="true"]')!.dataset.choose;
+  all('[data-go]').forEach((b) => b.addEventListener('click', () => {
+    if (known) planBox.scrollIntoView();
+    else askProfile({ preference: chosen(), then: () => planBox.scrollIntoView() });
+  }));
 
+  let known = false;
   const days = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
   onAccount((a) => {
+    const first = !known && a;
+    known = Boolean(a);
+    if (first) choose(a!.user.preference);
     document.querySelector<HTMLElement>('[data-out]')!.hidden = Boolean(a);
     const inside = document.querySelector<HTMLElement>('[data-in]')!;
     inside.hidden = !a;
     if (!a) return;
-    inside.querySelector('p')!.textContent = `Sesión iniciada como ${a.user.name}. Hoy ya quedó marcado.`;
+    inside.querySelector('p')!.textContent = `Hoy ya quedó marcado, ${a.user.name.split(' ')[0]}.`;
     inside.querySelector('[data-streak]')!.textContent = days(streakOf(a.visits, a.today));
     inside.querySelector('[data-days]')!.textContent = days(a.visits.length);
     inside.querySelector('[data-picks]')!.textContent = String(a.picks.length);
@@ -135,7 +147,8 @@ const stars = prefs.map(([id]) => DISHES.find((d) => d.preference === id));
   .track p { margin-block: 16px 24px; font-size: 18px; max-width: 32em; }
   .track .facts dt { color: inherit; }
   .track .facts dd { font-size: 24px; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .track .cta { margin-top: 24px; }
 
   @media (max-width: 860px) {
     .hero .wrap, .track .wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { getMe, setPick } from '../../shared/account.mjs';
 import { BRAND } from '../../shared/dishes.mjs';
-import { Access, Calendar, Food, Profile } from './screens';
+import { Calendar, Food, Profile, Start } from './screens';
 import { Icon } from './ui';
 import { load, save } from './store';
 
@@ -9,13 +9,13 @@ const TABS = [['perfil', 'Perfil'], ['comida', 'Comida'], ['calendario', 'Calend
 
 export default function App() {
   // La última copia guardada permite ver la comida y el calendario sin conexión.
-  const [account, setAccount] = useState(() => load('account', null));
+  const [account, setAccount] = useState(() => load('perfil', null));
   const [checked, setChecked] = useState(false);
   const [tab, setTab] = useState('comida');
   const [online, setOnline] = useState(navigator.onLine);
   const [problem, setProblem] = useState('');
 
-  useEffect(() => save('account', account), [account]);
+  useEffect(() => save('perfil', account), [account]);
 
   const refresh = useCallback(async () => {
     try {
@@ -56,7 +56,7 @@ export default function App() {
   const go = (id) => { setTab(id); window.scrollTo(0, 0); };
 
   if (!account && !checked) return <p className="loading" role="status">Abriendo {BRAND}…</p>;
-  if (!account) return <Access notice={problem} onEnter={(a) => { setProblem(''); setAccount(a); go('comida'); }} />;
+  if (!account) return <Start notice={problem} onEnter={(a) => { setProblem(''); setAccount(a); go('comida'); }} />;
 
   return (
     <>

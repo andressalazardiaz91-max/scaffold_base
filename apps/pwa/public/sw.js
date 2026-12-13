@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cooking-with-molly-v1';
+const CACHE_NAME = 'cooking-with-molly-v2';
 const PHOTOS = [
   'lomo-saltado', 'ceviche', 'ensalada-de-quinua', 'papa-a-la-huancaina', 'aji-de-gallina', 'sudado-de-pescado',
   'quinua-con-frejoles', 'solterito', 'anticuchos', 'arroz-chaufa', 'chupe-de-camarones', 'causa-de-palta'

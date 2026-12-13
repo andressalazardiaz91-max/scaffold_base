@@ -2,39 +2,47 @@ const mysql = require('mysql2/promise');
 
 // Tablas con prefijo propio: no se tocan las de la plantilla ni las de versiones anteriores.
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS molly_users (
+  `CREATE TABLE IF NOT EXISTS molly_profiles (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(60) NOT NULL,
-    email VARCHAR(190) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
     birth_year SMALLINT NOT NULL,
+    sex VARCHAR(10) NOT NULL,
+    weight DECIMAL(4,1) NOT NULL,
+    height SMALLINT NOT NULL,
+    activity VARCHAR(10) NOT NULL,
+    goal VARCHAR(10) NOT NULL,
     preference VARCHAR(20) NOT NULL,
+    care TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
-  `CREATE TABLE IF NOT EXISTS molly_sessions (
+  `CREATE TABLE IF NOT EXISTS molly_profile_sessions (
     token_hash CHAR(64) PRIMARY KEY,
     user_id INT NOT NULL,
     expires_at BIGINT NOT NULL,
-    INDEX (expires_at)
+    INDEX (expires_at), INDEX (user_id)
   )`,
   // Días en formato AAAA-MM-DD, hora de Lima.
-  `CREATE TABLE IF NOT EXISTS molly_visits (
+  `CREATE TABLE IF NOT EXISTS molly_profile_visits (
     user_id INT NOT NULL,
     day CHAR(10) NOT NULL,
     PRIMARY KEY (user_id, day)
   )`,
-  `CREATE TABLE IF NOT EXISTS molly_picks (
+  // Porción y versión que se recomendaron ese día.
+  `CREATE TABLE IF NOT EXISTS molly_profile_picks (
     user_id INT NOT NULL,
     day CHAR(10) NOT NULL,
     slug VARCHAR(120) NOT NULL,
+    portion DECIMAL(3,2) NOT NULL,
+    vegan TINYINT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, day, slug)
   )`
 ];
 
 const RETRY_MS = 30000;
-const AGES = [['Menos de 18', 0], ['18 a 24', 18], ['25 a 34', 25], ['35 a 44', 35], ['45 a 54', 45], ['55 o más', 55]];
+const AGES = [['18 a 24', 18], ['25 a 34', 25], ['35 a 44', 35], ['45 a 54', 45], ['55 o más', 55]];
 
 let catalog = null; // módulo apps/shared/dishes.mjs
+let planner = null; // módulo apps/shared/plan.mjs
 const memory = { users: [], sessions: new Map(), visits: [], picks: [] };
 let pool = null;
 let isConnectedToMySQL = false;
@@ -119,13 +127,14 @@ async function connect() {
       console.log(`✅ [DB] Conectado a MySQL en ${ip}`);
     } catch (e) {
       isConnectedToMySQL = false;
-      console.warn(`⚠️ [DB] MySQL no disponible (${e.message}). Las cuentas quedan en pausa hasta recuperar la conexión.`);
+      console.warn(`⚠️ [DB] MySQL no disponible (${e.message}). Los perfiles quedan en pausa hasta recuperar la conexión.`);
     }
   }
 }
 
 async function initDB() {
   catalog = await import('../../apps/shared/dishes.mjs');
+  planner = await import('../../apps/shared/plan.mjs');
 
   if (!isConfigured()) {
     console.log('ℹ️ [DB] Sin DB_HOST ni DATABASE_URL. Operando en memoria con usuarios de ejemplo.');
@@ -159,60 +168,67 @@ function seedDemo() {
   const demo = [
     [22, 'vegano', 9], [31, 'carnivoro', 12], [27, 'marino', 6], [45, 'carnivoro', 4], [19, 'vegetariano', 8], [38, 'marino', 10],
     [29, 'vegano', 14], [33, 'carnivoro', 7], [24, 'vegetariano', 5], [52, 'marino', 3], [26, 'carnivoro', 11], [61, 'vegetariano', 2],
-    [30, 'vegano', 8], [41, 'carnivoro', 6], [17, 'carnivoro', 4], [28, 'marino', 9], [36, 'vegetariano', 7], [23, 'carnivoro', 5],
+    [30, 'vegano', 8], [41, 'carnivoro', 6], [18, 'carnivoro', 4], [28, 'marino', 9], [36, 'vegetariano', 7], [23, 'carnivoro', 5],
     [34, 'marino', 6], [47, 'vegano', 3], [25, 'carnivoro', 10], [32, 'vegetariano', 4], [57, 'carnivoro', 2], [21, 'vegano', 7]
   ];
   const year = Number(today().slice(0, 4));
   demo.forEach(([age, preference, days], i) => {
     const id = -(i + 1);
-    memory.users.push({ id, name: `Ejemplo ${i + 1}`, email: null, passwordHash: null, birthYear: year - age, preference, demo: true });
+    memory.users.push({ id, birthYear: year - age, preference, demo: true });
     const own = catalog.DISHES.filter((d) => d.preference === preference);
     for (let n = 0; n < days; n++) {
       const day = today(n * 2 + (i % 3));
       memory.visits.push({ userId: id, day });
       // Los primeros platos de cada grupo se eligen más; de vez en cuando prueban otro tipo.
       const pool = (n + i) % 5 === 0 ? catalog.DISHES : own;
-      memory.picks.push({ userId: id, day, slug: pool[Math.floor(((n * 7 + i * 3) % 10) ** 2 / 100 * pool.length)].slug });
+      memory.picks.push({ userId: id, day, portion: 1, vegan: false, slug: pool[Math.floor(((n * 7 + i * 3) % 10) ** 2 / 100 * pool.length)].slug });
     }
   });
 }
 
-// --- Cuentas ---
+// --- Perfiles ---
+const COLUMNS = { name: 'name', birthYear: 'birth_year', sex: 'sex', weight: 'weight', height: 'height', activity: 'activity', goal: 'goal', preference: 'preference', care: 'care' };
+const FIELDS = Object.keys(COLUMNS);
+
+// MySQL devuelve los decimales como texto y los booleanos como 0 o 1.
 const toUser = (row) => row && {
-  id: row.id, name: row.name, email: row.email, passwordHash: row.password_hash, birthYear: row.birth_year, preference: row.preference
+  id: row.id, ...Object.fromEntries(FIELDS.map((f) => [f, row[COLUMNS[f]]])), weight: Number(row.weight), care: Boolean(row.care)
 };
 
-async function createUser({ name, email, passwordHash, birthYear, preference }) {
-  const taken = () => new ApiError(409, 'Ya hay una cuenta con ese correo. Inicia sesión.');
+async function createUser(profile) {
   if (!useMySQL()) {
-    if (memory.users.some((u) => u.email === email)) throw taken();
-    const user = { id: memory.users.filter((u) => !u.demo).length + 1, name, email, passwordHash, birthYear, preference };
-    memory.users.push(user);
-    return user;
+    memory.lastId = (memory.lastId || 0) + 1;
+    memory.users.push({ id: memory.lastId, ...profile });
+    return { id: memory.lastId, ...profile };
   }
-  try {
-    const [result] = await pool.query(
-      'INSERT INTO molly_users (name, email, password_hash, birth_year, preference) VALUES (?, ?, ?, ?, ?)',
-      [name, email, passwordHash, birthYear, preference]
-    );
-    return { id: result.insertId, name, email, birthYear, preference };
-  } catch (error) {
-    throw error.code === 'ER_DUP_ENTRY' ? taken() : error;
-  }
+  const [result] = await pool.query(
+    `INSERT INTO molly_profiles (${FIELDS.map((f) => COLUMNS[f]).join(', ')}) VALUES (${FIELDS.map(() => '?').join(', ')})`,
+    FIELDS.map((f) => profile[f])
+  );
+  return { id: result.insertId, ...profile };
 }
 
-async function findUserByEmail(email) {
-  if (!useMySQL()) return memory.users.find((u) => u.email === email);
-  const [rows] = await pool.query('SELECT * FROM molly_users WHERE email = ?', [email]);
-  return toUser(rows[0]);
-}
-
-async function updateUser(id, { name, birthYear, preference }) {
+async function updateUser(id, profile) {
   if (!useMySQL()) {
-    Object.assign(memory.users.find((u) => u.id === id), { name, birthYear, preference });
+    Object.assign(memory.users.find((u) => u.id === id), profile);
     return;
   }
-  await pool.query('UPDATE molly_users SET name = ?, birth_year = ?, preference = ? WHERE id = ?', [name, birthYear, preference, id]);
+  await pool.query(
+    `UPDATE molly_profiles SET ${FIELDS.map((f) => `${COLUMNS[f]} = ?`).join(', ')} WHERE id = ?`,
+    [...FIELDS.map((f) => profile[f]), id]
+  );
+}
+
+async function deleteUser(id) {
+  if (!useMySQL()) {
+    for (const [key, s] of memory.sessions) if (s.userId === id) memory.sessions.delete(key);
+    memory.visits = memory.visits.filter((v) => v.userId !== id);
+    memory.picks = memory.picks.filter((p) => p.userId !== id);
+    memory.users = memory.users.filter((u) => u.id !== id);
+    return;
+  }
+  for (const table of ['sessions', 'visits', 'picks']) await pool.query(`DELETE FROM molly_profile_${table} WHERE user_id = ?`, [id]);
+  await pool.query('DELETE FROM molly_profiles WHERE id = ?', [id]);
 }
 
 async function createSession(tokenHash, userId, expiresAt) {
@@ -222,8 +238,8 @@ async function createSession(tokenHash, userId, expiresAt) {
     memory.sessions.set(tokenHash, { userId, expiresAt });
     return;
   }
-  await pool.query('DELETE FROM molly_sessions WHERE expires_at <= ?', [now]);
-  await pool.query('INSERT INTO molly_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [tokenHash, userId, expiresAt]);
+  await pool.query('DELETE FROM molly_profile_sessions WHERE expires_at <= ?', [now]);
+  await pool.query('INSERT INTO molly_profile_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [tokenHash, userId, expiresAt]);
 }
 
 async function findUserBySession(tokenHash) {
@@ -232,25 +248,17 @@ async function findUserBySession(tokenHash) {
     return session && session.expiresAt > Date.now() ? memory.users.find((u) => u.id === session.userId) : undefined;
   }
   const [rows] = await pool.query(
-    'SELECT u.* FROM molly_sessions s JOIN molly_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+    'SELECT u.* FROM molly_profile_sessions s JOIN molly_profiles u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
     [tokenHash, Date.now()]
   );
   return toUser(rows[0]);
-}
-
-async function deleteSession(tokenHash) {
-  if (!useMySQL()) {
-    memory.sessions.delete(tokenHash);
-    return;
-  }
-  await pool.query('DELETE FROM molly_sessions WHERE token_hash = ?', [tokenHash]);
 }
 
 // --- Calendario y platos elegidos ---
 async function recordVisit(userId) {
   const day = today();
   if (useMySQL()) {
-    await pool.query('INSERT IGNORE INTO molly_visits (user_id, day) VALUES (?, ?)', [userId, day]);
+    await pool.query('INSERT IGNORE INTO molly_profile_visits (user_id, day) VALUES (?, ?)', [userId, day]);
   } else if (!memory.visits.some((v) => v.userId === userId && v.day === day)) {
     memory.visits.push({ userId, day });
   }
@@ -261,29 +269,30 @@ async function getHistory(userId) {
     return {
       today: today(),
       visits: memory.visits.filter((v) => v.userId === userId).map((v) => v.day),
-      picks: memory.picks.filter((p) => p.userId === userId).map(({ day, slug }) => ({ day, slug }))
+      picks: memory.picks.filter((p) => p.userId === userId).map(({ day, slug, portion, vegan }) => ({ day, slug, portion, vegan }))
     };
   }
   const [[visits], [picks]] = await Promise.all([
-    pool.query('SELECT day FROM molly_visits WHERE user_id = ? ORDER BY day', [userId]),
-    pool.query('SELECT day, slug FROM molly_picks WHERE user_id = ? ORDER BY day', [userId])
+    pool.query('SELECT day FROM molly_profile_visits WHERE user_id = ? ORDER BY day', [userId]),
+    pool.query('SELECT day, slug, portion, vegan FROM molly_profile_picks WHERE user_id = ? ORDER BY day', [userId])
   ]);
-  return { today: today(), visits: visits.map((v) => v.day), picks };
+  return { today: today(), visits: visits.map((v) => v.day), picks: picks.map((p) => ({ ...p, portion: Number(p.portion), vegan: Boolean(p.vegan) })) };
 }
 
 const isDish = (slug) => Boolean(catalog.findDish(slug));
 
 // Solo se elige o se quita para hoy: los días pasados quedan como registro.
-async function setPick(userId, slug, chosen) {
+async function setPick(user, slug, chosen) {
   const day = today();
+  const { portion, vegan } = planner.forPerson(catalog.findDish(slug), user, planner.planOf(user, day));
   if (useMySQL()) {
-    await pool.query(chosen
-      ? 'INSERT IGNORE INTO molly_picks (user_id, day, slug) VALUES (?, ?, ?)'
-      : 'DELETE FROM molly_picks WHERE user_id = ? AND day = ? AND slug = ?', [userId, day, slug]);
+    if (chosen) await pool.query('INSERT IGNORE INTO molly_profile_picks (user_id, day, slug, portion, vegan) VALUES (?, ?, ?, ?, ?)', [user.id, day, slug, portion, vegan]);
+    else await pool.query('DELETE FROM molly_profile_picks WHERE user_id = ? AND day = ? AND slug = ?', [user.id, day, slug]);
     return;
   }
-  memory.picks = memory.picks.filter((p) => !(p.userId === userId && p.day === day && p.slug === slug));
-  if (chosen) memory.picks.push({ userId, day, slug });
+  const same = (p) => p.userId === user.id && p.day === day && p.slug === slug;
+  if (!chosen) memory.picks = memory.picks.filter((p) => !same(p));
+  else if (!memory.picks.some(same)) memory.picks.push({ userId: user.id, day, slug, portion, vegan });
 }
 
 // --- Métricas del panel ---
@@ -293,9 +302,9 @@ async function getStats() {
   let visits;
   if (useMySQL()) {
     const [[userRows], [pickRows], [visitRows]] = await Promise.all([
-      pool.query('SELECT birth_year AS birthYear, preference, COUNT(*) AS n FROM molly_users GROUP BY birth_year, preference'),
-      pool.query('SELECT slug, COUNT(*) AS n FROM molly_picks GROUP BY slug'),
-      pool.query('SELECT COUNT(*) AS n FROM molly_visits WHERE day = ?', [today()])
+      pool.query('SELECT birth_year AS birthYear, preference, COUNT(*) AS n FROM molly_profiles GROUP BY birth_year, preference'),
+      pool.query('SELECT slug, COUNT(*) AS n FROM molly_profile_picks GROUP BY slug'),
+      pool.query('SELECT COUNT(*) AS n FROM molly_profile_visits WHERE day = ?', [today()])
     ]);
     users = userRows;
     picks = pickRows;
@@ -354,8 +363,9 @@ async function checkDb() {
 
 module.exports = {
   ApiError, initDB, getDbStatus, checkDb,
-  createUser, findUserByEmail, updateUser,
-  createSession, findUserBySession, deleteSession,
+  options: () => ({ ...catalog, ...planner }), currentYear: () => Number(today().slice(0, 4)),
+  createUser, updateUser, deleteUser,
+  createSession, findUserBySession,
   recordVisit, getHistory, isDish, setPick,
   getStats
 };

@@ -1,10 +1,10 @@
 # Cooking with Molly
 
-Platos peruanos con calorías, porción justa, suplemento sugerido y preparación, según el tipo de comida de cada persona.
+Recomienda platos peruanos según los datos de cada persona: calorías, porción, suplemento y preparación.
 
 | Ruta | Carpeta | Qué es |
 |---|---|---|
-| `/` | `apps/ecommerce` | Web con 12 platos, una página por plato, inicio de sesión y calendario (Astro) |
+| `/` | `apps/ecommerce` | Web con 12 platos, recomendación personal, una página por plato y calendario (Astro) |
 | `/app` | `apps/pwa` | App móvil instalable: Perfil, Comida y Calendario (React) |
 | `/admin` | `apps/admin` | Gráficos de tipo de comida, edades y platos más elegidos (React) |
 | `/api` | `server` | API y servidor de las tres apps (Express, MySQL) |
@@ -25,21 +25,29 @@ Con Docker: `docker build -t cooking-with-molly . && docker run -p 3000:3000 -e 
 
 `apps/shared/dishes.mjs` contiene los platos, sus porciones, suplementos y pasos. `apps/shared/theme.css` contiene la paleta.
 
-Las calorías, los macros y la distribución del plato se calculan con los gramos de `plate` y la tabla `FOODS`. Son **valores estimados**: un nutricionista debe validarlos, igual que los suplementos, antes de publicar.
+Las calorías, los macros y la distribución se calculan con los gramos de `plate` y `apps/shared/foods.mjs`. Ese archivo copia los valores por 100 g de las Tablas peruanas de composición de alimentos (INS, 2025) y del USDA, con el código de cada alimento. La página `/fuentes` los muestra.
+
+## Recomendaciones
+
+`apps/shared/plan.mjs` calcula la meta de calorías (Mifflin-St Jeor y nivel de actividad de FAO/OMS/ONU), la proteína, la porción de cada plato (de 3/4 a 1 y 1/2) y los suplementos, y ordena los platos. Los criterios que no vienen de una norma están marcados como propios en el código y en `/fuentes`.
+
+Si la persona marca embarazo, lactancia o una condición médica, no se calculan metas ni suplementos y no se recomienda pescado crudo. Solo para mayores de edad. Un nutricionista debe validar estas reglas antes de publicar.
+
+## Fotos
 
 Las fotos están en `apps/ecommerce/public/platos`: `<slug>.webp` (800 px) y `<slug>-mini.webp` (320 px). Vienen de Wikimedia Commons. Varias licencias obligan a citar al autor: si cambias una foto, actualiza `apps/ecommerce/src/credits.json`, que alimenta `/creditos`. Si agregas un plato, suma su foto a `apps/pwa/public/sw.js` para que se vea sin conexión.
 
-## Cuentas y calendario
+## Datos de la persona y calendario
 
-Cada persona se registra con nombre, correo, contraseña, año de nacimiento (desde 13 años) y tipo de comida. La misma sesión sirve en la web y en la app, y dura 30 días. Un día queda marcado cuando la persona inicia sesión o abre la web o la app con la sesión abierta. Los días se cuentan con la hora de Lima.
+No hay contraseña ni correo. Al guardar sus datos, la persona queda unida a ese navegador con una cookie que dura un año. La web y la app comparten el perfil solo en el mismo navegador: en otro equipo, o si borra las cookies, empieza de nuevo. Desde Perfil puede borrar todo.
 
-Las contraseñas se guardan cifradas con scrypt. Aún no hay recuperación de contraseña ni verificación de correo.
+El calendario marca cada día que abre la web o la app, con la hora de Lima. Peso, talla y la casilla médica son datos de salud: publica siempre con HTTPS y con tu política de privacidad.
 
 ## Base de datos
 
-Define `DATABASE_URL`, o bien `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`. Las tablas `molly_users`, `molly_sessions`, `molly_visits` y `molly_picks` se crean solas.
+Define `DATABASE_URL`, o bien `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`. Las tablas `molly_profiles`, `molly_profile_sessions`, `molly_profile_visits` y `molly_profile_picks` se crean solas.
 
-Sin esas variables, el servidor trabaja en memoria con 24 personas de ejemplo en el panel, y las cuentas se pierden al reiniciar.
+Sin esas variables, el servidor trabaja en memoria con 24 personas de ejemplo en el panel, y los perfiles se pierden al reiniciar.
 
 ## Acceso de administrador
 
@@ -52,6 +60,6 @@ La sesión de administrador dura 12 horas y se cierra al reiniciar el servidor. 
 
 | Acceso | Rutas |
 |---|---|
-| Público | `GET /api/health`, `GET /api/me` (vacío sin sesión), `POST /api/auth/register`, `/login`, `/logout` |
-| Con cuenta | `PATCH /api/me`, `PUT` y `DELETE /api/me/picks/:slug` |
+| Público | `GET /api/health`, `GET /api/me` (vacío sin perfil), `POST /api/me` |
+| Con perfil | `PATCH` y `DELETE /api/me`, `PUT` y `DELETE /api/me/picks/:slug` |
 | Administrador | `GET /api/stats`, `GET /api/debug-network` |

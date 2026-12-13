@@ -1,0 +1,70 @@
+---
+// Recomendación personal. Se dibuja en el navegador con los datos guardados de la persona.
+---
+<section id="plan" hidden>
+  <div class="wrap">
+    <div class="head"><div><h2></h2><p data-sub></p></div><button type="button" class="btn line">Cambiar mis datos</button></div>
+    <dl class="goals" hidden></dl>
+    <div data-notes></div>
+    <ul class="picks"></ul>
+    <div class="sups" hidden><h3>Suplementos para ti</h3><ul></ul><p>Consulta antes con un profesional de salud.</p></div>
+  </div>
+</section>
+
+<script>
+  import { PREFERENCES, photoOf } from '../../../shared/dishes.mjs';
+  import { SOURCES, portionLabel, recommend } from '../../../shared/plan.mjs';
+  import { prefIcon, ringSvg } from '../../../shared/plate.mjs';
+  import { askProfile, onAccount } from '../scripts/session';
+
+  const box = document.querySelector<HTMLElement>('#plan')!;
+  const $ = (s: string) => box.querySelector<HTMLElement>(s)!;
+  $('.btn').addEventListener('click', () => askProfile());
+
+  onAccount((a) => {
+    box.hidden = !a;
+    if (!a) return;
+    const { plan, dishes } = recommend(a);
+    // El nombre lo escribe la persona: entra como texto, nunca como HTML.
+    $('h2').textContent = `${a.user.name.split(' ')[0]}, esto te recomendamos hoy`;
+    $('[data-sub]').textContent = plan.day ? 'Platos y porciones calculados con tu edad, peso, talla, actividad y objetivo.' : 'Platos según tu tipo de comida, en porción base.';
+    $('.goals').hidden = !plan.day;
+    if (plan.day && plan.meal) {
+      $('.goals').innerHTML = [['Calorías al día', `${plan.day.kcal} kcal`], ['Proteína al día', `${plan.day.protein} g`], ['Plato principal', `${plan.meal.kcal} kcal`]]
+        .map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+    }
+    $('[data-notes]').innerHTML = plan.notes.map((n: string) => `<p class="note">${n}</p>`).join('');
+    $('.picks').innerHTML = dishes.slice(0, 3).map(({ dish, n, portion, vegan, why }) => `
+      <li>
+        <span class="ring"><img src="${photoOf(dish.slug)}" alt="" /><span>${ringSvg(n.parts)}</span></span>
+        <span class="pref">${prefIcon(vegan ? 'vegano' : dish.preference)}${PREFERENCES[vegan ? 'vegano' : dish.preference as keyof typeof PREFERENCES].label}</span>
+        <h3>${dish.name}</h3>
+        <p>${why}</p>
+        <dl class="facts"><div><dt>Sírvete</dt><dd>${n.portion} g</dd></div><div><dt>Calorías</dt><dd>${n.kcal} kcal</dd></div><div><dt>Proteína</dt><dd>${n.protein} g</dd></div></dl>
+        <p class="size">${portionLabel(portion)}, listo en ${dish.minutes} min</p>
+        <a class="btn" href="/plato/${dish.slug}/" aria-label="Ver detalles de ${dish.name}">Ver detalles</a>
+      </li>`).join('');
+    $('.sups').hidden = plan.supplements.length === 0;
+    $('.sups ul').innerHTML = plan.supplements.map((s) => `<li><strong>${s.name}.</strong> ${s.why} <a href="${SOURCES[s.source as keyof typeof SOURCES].url}" target="_blank" rel="noreferrer">Ver la fuente</a></li>`).join('');
+  });
+</script>
+
+<style>
+  section { background: var(--corn-soft); padding-block: clamp(44px, 6vw, 80px); }
+  .head { display: flex; flex-wrap: wrap; gap: 20px; align-items: end; justify-content: space-between; }
+  h2 { font-size: clamp(32px, 4.2vw, 52px); }
+  .head p { margin-top: 10px; font-size: 18px; }
+  .goals { display: flex; flex-wrap: wrap; gap: 14px 48px; margin-top: 24px; }
+  .goals :global(dd) { font-size: 32px; font-weight: 700; line-height: 1.2; }
+  section :global(.note) { margin-top: 18px; padding: 12px 16px; border-radius: 12px; background: #fff1cc; max-width: 75ch; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 22px; margin-top: 28px; padding: 0; list-style: none; }
+  .picks :global(li) { display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 22px; background: #fff; }
+  .picks :global(.ring) { width: min(100%, 250px); margin: 0 auto 6px; }
+  .picks :global(h3) { font-size: 27px; }
+  .picks :global(p:first-of-type) { flex: 1; }
+  .picks :global(.size) { color: var(--muted); font-size: 15px; }
+  .sups { margin-top: 32px; max-width: 80ch; }
+  .sups h3 { font-size: 26px; }
+  .sups ul { margin-block: 10px; padding: 0; list-style: none; }
+  .sups :global(li) { padding-block: 10px; border-top: 1px solid #e3d2e5; }
+</style>

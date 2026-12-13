@@ -1,7 +1,8 @@
-// Estado de la cuenta compartido por los componentes de la página.
+// Perfil de la persona, compartido por los componentes de la página.
 import { getMe } from '../../../shared/account.mjs';
 
-export type Account = { user: { name: string; preference: string }; today: string; visits: string[]; picks: { day: string; slug: string }[] } | null;
+type User = { name: string; birthYear: number; sex: string; weight: number; height: number; activity: string; goal: string; preference: string; care: boolean };
+export type Account = { user: User; today: string; visits: string[]; picks: { day: string; slug: string; portion: number; vegan: boolean }[] } | null;
 
 let account: Account = null;
 let ready = false;
@@ -19,18 +20,18 @@ export function onAccount(fn: (a: Account) => void) {
   if (ready) fn(account);
 }
 
-// Abre el diálogo de acceso; `then` se ejecuta solo si la persona entra.
+// Abre el formulario de datos; `then` se ejecuta solo si la persona los guarda.
 let pending: (() => void) | null = null;
-export function askLogin(mode: 'login' | 'register' = 'login', then: (() => void) | null = null) {
+export function askProfile({ preference = '', then = null }: { preference?: string; then?: (() => void) | null } = {}) {
   pending = then;
-  document.dispatchEvent(new CustomEvent('cuenta:abrir', { detail: mode }));
+  document.dispatchEvent(new CustomEvent('datos:abrir', { detail: preference || null }));
 }
-export function entered(next: Account) {
+export function saved(next: Account) {
   setAccount(next);
   const then = pending;
   pending = null;
   then?.();
 }
-export const cancelLogin = () => { pending = null; };
+export const cancelProfile = () => { pending = null; };
 
 getMe().then(setAccount).catch(() => setAccount(null));

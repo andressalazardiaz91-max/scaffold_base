@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { isAdmin, requireAdmin, login, logout } = require('../auth');
-const accounts = require('../accounts');
+const profiles = require('../profiles');
 const dns = require('dns').promises;
 const os = require('os');
 const net = require('net');
@@ -38,15 +38,14 @@ router.get('/health', handle(async (req, res) => {
   });
 }));
 
-// Cuentas, calendario y platos elegidos. Nada de esto se guarda en cachés.
-router.use(['/auth', '/me'], (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-router.post('/auth/register', handle(accounts.register));
-router.post('/auth/login', handle(accounts.login));
-router.post('/auth/logout', handle(accounts.logout));
-router.get('/me', handle(accounts.me));
-router.patch('/me', handle(accounts.updateMe));
-router.put('/me/picks/:slug', handle(accounts.pick(true)));
-router.delete('/me/picks/:slug', handle(accounts.pick(false)));
+// Perfil, calendario y platos elegidos. Nada de esto se guarda en cachés.
+router.use('/me', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.get('/me', handle(profiles.me));
+router.post('/me', handle(profiles.create));
+router.patch('/me', handle(profiles.update));
+router.delete('/me', handle(profiles.remove));
+router.put('/me/picks/:slug', handle(profiles.pick(true)));
+router.delete('/me/picks/:slug', handle(profiles.pick(false)));
 
 // Métricas del panel administrativo
 router.get('/stats', requireAdmin, handle(async (req, res) => {

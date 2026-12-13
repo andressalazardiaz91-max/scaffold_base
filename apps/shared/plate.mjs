@@ -40,3 +40,6 @@ const ICONS = {
   vegano: '<path d="M5 19C4 10 9 4 20 4c.5 11-5 16.5-13 14M5 20c1-5 4-8.5 9-10.5"/>'
 };
 export const prefIcon = (id) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg>`;
+
+// Filas de "cuánto servir": parte del plato, alimentos con sus gramos y porcentaje.
+export const serveRows = (parts) => parts.map((p) => `<tr><th scope="row"><i style="--c:${p.color}"></i>${p.label}</th><td>${p.foods.map((f) => `<span>${f.name}, ${f.grams} g</span>`).join('')}</td><td class="num">${p.percent}%</td></tr>`).join('');

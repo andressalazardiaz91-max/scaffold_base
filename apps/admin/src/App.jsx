@@ -160,7 +160,7 @@ function Dashboard({ leave }) {
 
 function Totals({ totals, demo }) {
   const items = [
-    ['Personas registradas', totals.users],
+    ['Personas con datos', totals.users],
     ['Entraron hoy', totals.visitsToday],
     ['Edad promedio', totals.averageAge === null ? 'Sin datos' : `${totals.averageAge} años`],
     ['Platos elegidos', totals.picks]
@@ -183,7 +183,7 @@ function Preferences({ rows, total }) {
   return (
     <section>
       <h2>Tipo de comida preferido</h2>
-      {total === 0 ? <p className="empty">Aparecerá con la primera cuenta.</p> : (
+      {total === 0 ? <p className="empty">Aparecerá cuando alguien ingrese sus datos.</p> : (
         <ul className="bars">
           {sorted.map(({ id, count }) => (
             <li key={id} tabIndex={0} data-tip={`${people(count)}, ${share(count, total)}% del total`}>
@@ -203,7 +203,7 @@ function Ages({ rows, total }) {
   return (
     <section>
       <h2>Edades de quienes ingresan</h2>
-      {total === 0 ? <p className="empty">Aparecerá con la primera cuenta.</p> : (
+      {total === 0 ? <p className="empty">Aparecerá cuando alguien ingrese sus datos.</p> : (
         <ul className="columns">
           {rows.map(({ label, count }) => (
             <li key={label} tabIndex={0} data-tip={`${people(count)}, ${share(count, total)}% del total`}>
@@ -254,11 +254,11 @@ function Database({ health, checked }) {
   if (!health && checked) {
     state = { tone: 'bad', icon: '✕', title: 'Servidor sin respuesta', text: 'No pudimos consultar el estado.' };
   } else if (db?.connected) {
-    state = { tone: 'ok', icon: '✓', title: 'MySQL conectado', text: 'Las cuentas, los días con sesión y los platos elegidos se guardan en la base.' };
+    state = { tone: 'ok', icon: '✓', title: 'MySQL conectado', text: 'Los perfiles, los días de ingreso y los platos elegidos se guardan en la base.' };
   } else if (db?.configured) {
-    state = { tone: 'bad', icon: '✕', title: 'MySQL sin conexión', text: 'Nadie puede entrar ni elegir platos hasta recuperar la conexión.' };
+    state = { tone: 'bad', icon: '✕', title: 'MySQL sin conexión', text: 'Nadie puede guardar sus datos ni elegir platos hasta recuperar la conexión.' };
   } else if (db) {
-    state = { tone: 'warn', icon: '!', title: 'En memoria', text: 'Las cuentas se pierden al reiniciar el servidor. Define DB_HOST o DATABASE_URL para guardarlas.' };
+    state = { tone: 'warn', icon: '!', title: 'En memoria', text: 'Los perfiles se pierden al reiniciar el servidor. Define DB_HOST o DATABASE_URL para guardarlas.' };
   }
   const minutes = health ? Math.floor(health.uptime / 60) : 0;
   return (

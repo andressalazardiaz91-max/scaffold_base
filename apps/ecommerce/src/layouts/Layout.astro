@@ -1,7 +1,7 @@
 ---
 import '../../../shared/theme.css';
 import { BRAND } from '../../../shared/dishes.mjs';
-import AccountDialog from '../components/AccountDialog.astro';
+import ProfileDialog from '../components/ProfileDialog.astro';
 const { title, description } = Astro.props;
 ---
 
@@ -27,41 +27,31 @@ const { title, description } = Astro.props;
         <a href="/#calendario">Calendario</a>
         <a href="/app/">App móvil</a>
       </nav>
-      <div class="user" hidden><a href="/#calendario"></a><button type="button" class="link">Salir</button></div>
-      <button type="button" class="btn enter">Iniciar sesión</button>
+      <button type="button" class="btn enter">Mis datos</button>
     </div>
   </header>
   <slot />
   <footer>
     <div class="wrap">
       <strong>{BRAND}</strong>
-      <p>Las calorías, porciones y suplementos son orientación general y valores estimados. No reemplazan la consulta con un nutricionista, sobre todo durante el embarazo, si tomas medicamentos o si tienes alguna condición de salud.</p>
-      <nav aria-label="Pie de página"><a href="/app/">App móvil</a><a href="/creditos/">Créditos de fotos</a><a href="/admin/">Administración</a></nav>
+      <p>Las calorías se calculan con tablas oficiales de alimentos. Las metas, porciones y suplementos son orientación general y no reemplazan la consulta con un nutricionista, sobre todo durante el embarazo, si tomas medicamentos o si tienes alguna condición de salud.</p>
+      <nav aria-label="Pie de página"><a href="/app/">App móvil</a><a href="/fuentes/">Fuentes</a><a href="/creditos/">Créditos de fotos</a><a href="/admin/">Administración</a></nav>
     </div>
   </footer>
-  <AccountDialog />
+  <ProfileDialog />
 </body>
 </html>
 
 <script>
-  import { logout } from '../../../shared/account.mjs';
-  import { askLogin, onAccount, setAccount } from '../scripts/session';
+  import { askProfile, currentAccount, onAccount } from '../scripts/session';
 
   const enter = document.querySelector<HTMLButtonElement>('.enter')!;
-  const user = document.querySelector<HTMLElement>('.user')!;
-  const exit = user.querySelector('button')!;
-  enter.addEventListener('click', () => askLogin());
-  exit.addEventListener('click', async () => {
-    exit.disabled = true;
-    // Si falla, la sesión sigue abierta y el nombre se queda a la vista.
-    try { await logout(); setAccount(null); exit.textContent = 'Salir'; } catch { exit.textContent = 'Reintentar salir'; }
-    exit.disabled = false;
+  enter.addEventListener('click', () => {
+    if (!currentAccount()) askProfile();
+    else if (document.querySelector('#plan')) document.querySelector('#plan')!.scrollIntoView();
+    else location.href = '/#plan';
   });
-  onAccount((a) => {
-    enter.hidden = Boolean(a);
-    user.hidden = !a;
-    if (a) user.querySelector('a')!.textContent = a.user.name;
-  });
+  onAccount((a) => { enter.textContent = a ? a.user.name.split(' ')[0] : 'Mis datos'; });
 </script>
 
 <style is:global>
@@ -77,8 +67,7 @@ const { title, description } = Astro.props;
   header nav { display: flex; gap: 26px; font-weight: 600; }
   nav a { text-decoration: none; padding-block: 10px; }
   nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-  .user { display: flex; align-items: center; gap: 14px; }
-  .user a { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-decoration: none; padding: 8px 14px; border-radius: 10px; background: #fff; }
+  .enter { max-width: 210px; overflow: hidden; }
   footer { background: var(--ink); color: #fff; padding-block: 44px; }
   footer .wrap { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px 44px; align-items: start; }
   footer strong { font: 400 24px/1.2 var(--display); }
@@ -91,7 +80,6 @@ const { title, description } = Astro.props;
     header .wrap { gap: 10px; }
     .brand { font-size: 18px; }
     header .btn { padding-inline: 12px; font-size: 15px; white-space: nowrap; }
-    .user a { max-width: 96px; }
     footer .wrap { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

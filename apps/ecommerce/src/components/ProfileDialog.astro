@@ -1,0 +1,76 @@
+---
+import { PREFERENCES } from '../../../shared/dishes.mjs';
+import { ACTIVITIES, GOALS, SEXES } from '../../../shared/plan.mjs';
+const selects = [['Cuánto te mueves', 'activity', ACTIVITIES], ['Objetivo', 'goal', GOALS], ['Tipo de comida', 'preference', PREFERENCES]] as const;
+---
+<dialog id="datos" aria-labelledby="datos-titulo">
+  <button type="button" class="close" aria-label="Cerrar">✕</button>
+  <form class="form" novalidate>
+    <h2 id="datos-titulo">Cuéntanos de ti</h2>
+    <p>Con estos datos calculamos tus calorías, tu porción y los platos que te convienen. No necesitas contraseña.</p>
+    <label>Nombre<input name="name" autocomplete="given-name" maxlength="60" /></label>
+    <div class="two">
+      <label>Año de nacimiento<input name="birthYear" inputmode="numeric" maxlength="4" placeholder="1995" /></label>
+      <label>Sexo<select name="sex"><option value="" disabled selected>Elige</option>{Object.entries(SEXES).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+      <label>Peso en kg<input name="weight" inputmode="decimal" maxlength="5" placeholder="68" /></label>
+      <label>Talla en cm<input name="height" inputmode="numeric" maxlength="3" placeholder="165" /></label>
+    </div>
+    {selects.map(([label, name, options]) => (
+      <label>{label}<select name={name}><option value="" disabled selected>Elige</option>{Object.entries(options).map(([id, o]) => <option value={id}>{o.label}</option>)}</select></label>
+    ))}
+    <label class="check"><input type="checkbox" name="care" /><span>Estoy embarazada, doy de lactar o tengo una condición médica</span></label>
+    <p class="alert" role="alert" hidden></p>
+    <button class="btn">Ver mi recomendación</button>
+  </form>
+</dialog>
+
+<script>
+  import { saveMe } from '../../../shared/account.mjs';
+  import { cancelProfile, currentAccount, saved, setAccount } from '../scripts/session';
+
+  const dialog = document.querySelector<HTMLDialogElement>('#datos')!;
+  const form = dialog.querySelector('form')!;
+  const alert = form.querySelector<HTMLElement>('.alert')!;
+  const submit = form.querySelector<HTMLButtonElement>('.btn')!;
+
+  document.addEventListener('datos:abrir', (e) => {
+    const values: Record<string, unknown> = currentAccount()?.user || { preference: (e as CustomEvent).detail };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name) as HTMLInputElement | null;
+      if (!field || value == null) continue;
+      if (field.type === 'checkbox') field.checked = Boolean(value);
+      else field.value = String(value);
+    }
+    alert.hidden = true;
+    dialog.showModal();
+  });
+  dialog.querySelector('.close')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', cancelProfile);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    submit.textContent = 'Un momento…';
+    try {
+      const account = await saveMe(Object.fromEntries(new FormData(form)), !currentAccount());
+      saved(account);
+      dialog.close();
+    } catch (error) {
+      // El perfil ya no existe en el servidor: el siguiente intento crea uno nuevo.
+      if ((error as { status?: number }).status === 401) setAccount(null);
+      alert.textContent = (error as Error).message;
+      alert.hidden = false;
+      alert.scrollIntoView({ block: 'nearest' });
+    }
+    submit.disabled = false;
+    submit.textContent = 'Ver mi recomendación';
+  });
+</script>
+
+<style>
+  dialog { width: min(500px, 100% - 32px); max-height: calc(100dvh - 32px); margin: auto; padding: 30px; border: 0; border-radius: 24px; color: inherit; }
+  dialog::backdrop { background: rgb(51 18 58 / .55); }
+  h2 { font-size: 32px; padding-right: 48px; }
+  .close { position: absolute; top: 24px; right: 22px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--soft); font-size: 17px; }
+</style>

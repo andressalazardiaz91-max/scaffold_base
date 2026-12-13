@@ -1,0 +1,48 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { BRAND } from '../../../shared/dishes.mjs';
+import { BASE, TABLES } from '../../../shared/foods.mjs';
+import { SOURCES } from '../../../shared/plan.mjs';
+const foods = Object.values(BASE).sort((a, b) => a[0].localeCompare(b[0], 'es'));
+---
+
+<Layout title={`Fuentes | ${BRAND}`} description="De dónde salen las calorías, los nutrientes y las metas que calcula Cooking with Molly.">
+  <main class="wrap">
+    <h1>De dónde salen los números</h1>
+    <section>
+      <h2>Calorías de los platos</h2>
+      <p>Sumamos los gramos de cada ingrediente con los valores de dos tablas oficiales. Usamos la peruana primero y la de EE. UU. cuando el alimento cocido no está en la peruana.</p>
+      <ul>{Object.entries(TABLES).map(([id, t]) => <li><strong>{id}:</strong> <a href={t.url}>{t.name}</a>, {t.owner}.</li>)}</ul>
+      <p>El resultado es un cálculo, no un análisis de laboratorio: cambia con la marca, el corte y cuánto aceite absorbe el plato. Cuando la tabla no trae el corte o la variedad exacta, usamos el alimento más parecido.</p>
+    </section>
+    <section>
+      <h2>Tus metas</h2>
+      <ul>{Object.values(SOURCES).map((s) => <li><a href={s.url}>{s.text}</a></li>)}</ul>
+      <p>Tres decisiones son nuestras y no vienen de una norma: restar 15% de calorías para bajar de peso, sumar 10% para ganar músculo y destinar 35% del día al plato principal. Nunca recomendamos menos calorías que tu gasto en reposo.</p>
+    </section>
+    <section>
+      <h2>Valores por 100 g</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Tabla de alimentos">
+        <table>
+          <thead><tr><th scope="col">Alimento</th><th scope="col">kcal</th><th scope="col">Proteína</th><th scope="col">Carbohidratos</th><th scope="col">Grasa</th><th scope="col">Código</th></tr></thead>
+          <tbody>{foods.map(([name, kcal, p, c, f, table, code]) => <tr><th scope="row">{name}</th><td>{kcal}</td><td>{p}</td><td>{c}</td><td>{f}</td><td>{table} {code}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</Layout>
+
+<style>
+  main { padding-block: clamp(32px, 5vw, 64px); }
+  h1 { font-size: clamp(38px, 5vw, 60px); }
+  section { margin-top: 40px; }
+  h2 { font-size: 30px; }
+  p { margin-top: 12px; max-width: 72ch; }
+  ul { margin-top: 12px; padding-left: 20px; }
+  li { padding-block: 4px; }
+  .scroll { overflow-x: auto; margin-top: 16px; }
+  table { width: 100%; min-width: 620px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+  th:first-child { text-align: left; }
+  thead th { font-weight: 700; }
+</style>

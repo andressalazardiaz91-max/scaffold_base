@@ -1,4 +1,4 @@
-// Cliente de la API de cuentas y utilidades del calendario (web y app).
+// Cliente de la API de perfiles y utilidades del calendario (web y app).
 export async function api(path, method = 'GET', body) {
   let res;
   try {
@@ -16,10 +16,8 @@ export async function api(path, method = 'GET', body) {
 }
 
 export const getMe = () => api('/me');
-export const register = (form) => api('/auth/register', 'POST', form);
-export const login = (form) => api('/auth/login', 'POST', form);
-export const logout = () => api('/auth/logout', 'POST');
-export const updateMe = (form) => api('/me', 'PATCH', form);
+export const saveMe = (form, isNew) => api('/me', isNew ? 'POST' : 'PATCH', form);
+export const deleteMe = () => api('/me', 'DELETE');
 export const setPick = (slug, chosen) => api(`/me/picks/${slug}`, chosen ? 'PUT' : 'DELETE');
 
 // --- Calendario: los días son texto AAAA-MM-DD, sin zonas horarias de por medio ---

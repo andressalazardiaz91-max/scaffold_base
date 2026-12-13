@@ -7,14 +7,13 @@ const Svg = ({ as: Tag = 'span', html, ...rest }) => <Tag {...rest} dangerouslyS
 export const Pref = ({ id }) => <span className="pref"><Svg html={prefIcon(id)} />{PREFERENCES[id].label}</span>;
 export const PrefIcon = ({ id }) => <Svg className="pref-icon" html={prefIcon(id)} />;
 
-export const Ring = ({ dish, mini = true }) => (
-  <span className="ring"><img src={photoOf(dish.slug, { mini })} alt="" /><Svg html={ringSvg(nutritionOf(dish).parts)} /></span>
+export const Ring = ({ dish, n = nutritionOf(dish), mini = true }) => (
+  <span className="ring"><img src={photoOf(dish.slug, { mini })} alt="" /><Svg html={ringSvg(n.parts)} /></span>
 );
 
-export const Plate = ({ dish }) => <Svg as="div" className="plate" html={plateSvg(nutritionOf(dish).parts)} />;
+export const Plate = ({ n }) => <Svg as="div" className="plate" html={plateSvg(n.parts)} />;
 
-export function Facts({ dish }) {
-  const n = nutritionOf(dish);
+export function Facts({ dish, n }) {
   return (
     <dl className="facts">
       <div><dt>Calorías</dt><dd>{n.kcal} kcal</dd></div>

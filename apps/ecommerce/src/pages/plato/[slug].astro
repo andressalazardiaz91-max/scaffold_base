@@ -5,7 +5,7 @@ import Facts from '../../components/Facts.astro';
 import Pref from '../../components/Pref.astro';
 import Ring from '../../components/Ring.astro';
 import { BRAND, DISHES, nutritionOf } from '../../../../shared/dishes.mjs';
-import { plateSvg } from '../../../../shared/plate.mjs';
+import { plateSvg, serveRows } from '../../../../shared/plate.mjs';
 
 export function getStaticPaths() {
   return DISHES.map((dish) => ({ params: { slug: dish.slug }, props: { dish } }));
@@ -36,15 +36,10 @@ const others = [...rest.filter((d) => d.preference === dish.preference), ...rest
       <div class="plate" set:html={plateSvg(n.parts)} />
       <div>
         <h2>Cuánto servir</h2>
-        <p>Una persona, {n.portion} g en total.</p>
-        <table>
-          <tbody>
-            {n.parts.map((p) => (
-              <tr><th scope="row"><i style={`--c:${p.color}`}></i>{p.label}</th><td>{p.foods.map((f) => <span>{f.name}, {f.grams} g</span>)}</td><td class="num">{p.percent}%</td></tr>
-            ))}
-          </tbody>
-        </table>
-        <dl class="facts"><div><dt>Proteína</dt><dd>{n.protein} g</dd></div><div><dt>Carbohidratos</dt><dd>{n.carbs} g</dd></div><div><dt>Grasa</dt><dd>{n.fat} g</dd></div></dl>
+        <p data-portion>Porción base para una persona: {n.portion} g, {n.kcal} kcal.</p>
+        <table><tbody set:html={serveRows(n.parts)} /></table>
+        <dl class="facts"><div><dt>Proteína</dt><dd data-n="protein">{n.protein} g</dd></div><div><dt>Carbohidratos</dt><dd data-n="carbs">{n.carbs} g</dd></div><div><dt>Grasa</dt><dd data-n="fat">{n.fat} g</dd></div></dl>
+        <p><a href="/fuentes/">De dónde salen estos valores</a></p>
       </div>
     </section>
 
@@ -52,6 +47,7 @@ const others = [...rest.filter((d) => d.preference === dish.preference), ...rest
       <div class="wrap">
         <div>
           <h2>Ingredientes</h2>
+          <p class="swap" data-multiply hidden></p>
           <ul>{dish.ingredients.map((i) => <li>{i}</li>)}</ul>
           {dish.vegan && <p class="swap"><strong>Versión vegana:</strong> {dish.vegan}</p>}
         </div>
@@ -79,7 +75,10 @@ const others = [...rest.filter((d) => d.preference === dish.preference), ...rest
 
 <script>
   import { setPick } from '../../../../shared/account.mjs';
-  import { askLogin, currentAccount, onAccount, setAccount } from '../../scripts/session';
+  import { findDish } from '../../../../shared/dishes.mjs';
+  import { canEat, forPerson, planOf, portionLabel } from '../../../../shared/plan.mjs';
+  import { plateSvg, serveRows } from '../../../../shared/plate.mjs';
+  import { askProfile, currentAccount, onAccount, setAccount } from '../../scripts/session';
 
   const button = document.querySelector<HTMLButtonElement>('[data-pick]')!;
   const status = button.nextElementSibling!;
@@ -97,16 +96,32 @@ const others = [...rest.filter((d) => d.preference === dish.preference), ...rest
     } catch (error) {
       if ((error as { status?: number }).status === 401) {
         setAccount(null);
-        askLogin('login', () => save(true));
+        askProfile({ then: () => save(true) });
       } else status.textContent = (error as Error).message;
     }
     button.disabled = false;
   }
   button.addEventListener('click', () => {
     if (currentAccount()) save(!chosen());
-    else askLogin('login', () => { if (!chosen()) save(true); });
+    else askProfile({ then: () => { if (!chosen()) save(true); } });
   });
-  onAccount(() => { button.textContent = chosen() ? 'Quitar de hoy' : 'Elegir para hoy'; });
+  const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
+  onAccount((a) => {
+    button.textContent = chosen() ? 'Quitar de hoy' : 'Elegir para hoy';
+    if (!a) return;
+    // Con los datos de la persona, la porción base pasa a ser la suya.
+    const dish = findDish(slug)!;
+    const plan = planOf(a.user, a.today);
+    const { n, portion, vegan, share } = forPerson(dish, a.user, plan);
+    const warn = canEat(dish, a.user) ? '' : a.user.care && dish.raw ? ' Lleva pescado crudo: no te lo recomendamos.' : ' Este plato no va con tu tipo de comida.';
+    $('[data-portion]').textContent = `${share ? `Tu porción: ${n.portion} g, ${n.kcal} kcal. Es el ${share}% de tus calorías del día.` : `Porción base: ${n.portion} g, ${n.kcal} kcal.`}${warn}`;
+    $('.plate').innerHTML = plateSvg(n.parts);
+    $('.serve tbody').innerHTML = serveRows(n.parts);
+    for (const key of ['protein', 'carbs', 'fat'] as const) $(`[data-n="${key}"]`).textContent = `${n[key]} g`;
+    const notes = [vegan ? dish.vegan : '', portion !== 1 ? `Esta lista es para 1 porción. La tuya es ${portionLabel(portion)}: multiplica las cantidades por ${portion}.` : ''].filter(Boolean);
+    $('[data-multiply]').textContent = notes.join(' ');
+    $('[data-multiply]').hidden = notes.length === 0;
+  });
 </script>
 
 <style>
@@ -125,12 +140,12 @@ const others = [...rest.filter((d) => d.preference === dish.preference), ...rest
   .plate { width: 100%; max-width: 430px; margin-inline: auto; filter: drop-shadow(0 12px 18px rgb(51 18 58 / .13)); }
   .serve p { color: var(--muted); margin-top: 8px; }
   table { width: 100%; margin-block: 18px 24px; border-collapse: collapse; }
-  tr { border-top: 1px solid var(--line); }
-  tr:last-child { border-bottom: 1px solid var(--line); }
-  th, td { padding: 13px 12px 13px 0; text-align: left; vertical-align: top; }
-  th i { display: inline-block; width: 14px; height: 14px; margin-right: 10px; border-radius: 4px; background: var(--c); vertical-align: -1px; }
-  td span { display: block; }
-  .num { padding-right: 0; text-align: right; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+  table :global(tr) { border-top: 1px solid var(--line); }
+  table :global(tr:last-child) { border-bottom: 1px solid var(--line); }
+  table :global(:is(th, td)) { padding: 13px 12px 13px 0; text-align: left; vertical-align: top; }
+  table :global(th i) { display: inline-block; width: 14px; height: 14px; margin-right: 10px; border-radius: 4px; background: var(--c); vertical-align: -1px; }
+  table :global(td span) { display: block; }
+  table :global(.num) { padding-right: 0; text-align: right; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
 
   .cook { background: var(--soft); padding-block: clamp(44px, 6vw, 80px); }
   .cook .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 56px; }
@@ -151,7 +166,7 @@ const others = [...rest.filter((d) => d.preference === dish.preference), ...rest
     .top .wrap, .serve, .cook .wrap { grid-template-columns: minmax(0, 1fr); gap: 32px; }
     .photo { order: -1; max-width: 320px; }
     .plate { max-width: 320px; }
-    .serve th { position: relative; padding-left: 24px; }
-    .serve th i { position: absolute; left: 0; top: 18px; }
+    .serve table :global(th) { position: relative; padding-left: 24px; }
+    .serve table :global(th i) { position: absolute; left: 0; top: 18px; }
   }
 </style>
