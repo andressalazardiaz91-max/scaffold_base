@@ -1,0 +1,6 @@
+---
+import { nutritionOf, photoOf } from '../../../shared/dishes.mjs';
+import { ringSvg } from '../../../shared/plate.mjs';
+const { dish, eager = false } = Astro.props;
+---
+<span class="ring"><img src={photoOf(dish.slug)} alt="" width="800" height="800" loading={eager ? 'eager' : 'lazy'} decoding="async" /><Fragment set:html={ringSvg(nutritionOf(dish).parts)} /></span>

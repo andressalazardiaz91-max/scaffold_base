@@ -1,0 +1,10 @@
+---
+import { nutritionOf } from '../../../shared/dishes.mjs';
+const { dish } = Astro.props;
+const n = nutritionOf(dish);
+---
+<dl class="facts">
+  <div><dt>Calorías</dt><dd>{n.kcal} kcal</dd></div>
+  <div><dt>Porción</dt><dd>{n.portion} g</dd></div>
+  <div><dt>Preparación</dt><dd>{dish.minutes} min</dd></div>
+</dl>

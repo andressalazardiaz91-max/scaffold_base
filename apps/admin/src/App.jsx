@@ -1,15 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BRAND, LEVELS, formatPrice, macrosOf, photoOf } from '../../shared/menu.mjs';
+import { BRAND, PREFERENCES, findDish, photoOf } from '../../shared/dishes.mjs';
+import { prefIcon } from '../../shared/plate.mjs';
 
 const REFRESH_MS = 10000;
-const LOW_STOCK = 10;
-
-// Los rangos los calcula el servidor (segmentOf en server/src/db.js).
-const SEGMENTS = [
-  ['frecuente', 'Frecuentes', '8 hamburguesas o más'],
-  ['habitual', 'Habituales', 'De 4 a 7 hamburguesas'],
-  ['ocasional', 'Ocasionales', 'Hasta 3 hamburguesas']
-];
 
 async function getJson(url) {
   const res = await fetch(url);
@@ -85,16 +78,14 @@ function Login({ notice, onEnter }) {
 }
 
 function Dashboard({ leave }) {
-  const [data, setData] = useState({ health: null, burgers: null, stats: null });
+  const [data, setData] = useState({ health: null, stats: null });
   const [updatedAt, setUpdatedAt] = useState(null);
   const [failed, setFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const mounted = useRef(false);
 
   const refresh = useCallback(async () => {
-    const [health, burgers, stats] = await Promise.allSettled([
-      getJson('/api/health'), getJson('/api/products'), getJson('/api/stats')
-    ]);
+    const [health, stats] = await Promise.allSettled([getJson('/api/health'), getJson('/api/stats')]);
     if (!mounted.current) return;
     if (stats.reason?.status === 401) {
       leave('Tu sesión terminó. Vuelve a entrar.');
@@ -103,10 +94,9 @@ function Dashboard({ leave }) {
     // Ante un fallo se conserva el último dato bueno y se avisa.
     setData((prev) => ({
       health: health.status === 'fulfilled' ? health.value : null,
-      burgers: burgers.status === 'fulfilled' ? burgers.value.data : prev.burgers,
       stats: stats.status === 'fulfilled' ? stats.value.data : prev.stats
     }));
-    const ok = burgers.status === 'fulfilled' && stats.status === 'fulfilled';
+    const ok = stats.status === 'fulfilled';
     setFailed(!ok);
     if (ok) setUpdatedAt(new Date());
   }, [leave]);
@@ -133,7 +123,7 @@ function Dashboard({ leave }) {
     setFailed(true);
   };
 
-  const { health, burgers, stats } = data;
+  const { health, stats } = data;
 
   return (
     <>
@@ -145,75 +135,114 @@ function Dashboard({ leave }) {
       </header>
       <main className="wrap">
         <div className="title">
-          <h1>Resumen del local</h1>
+          <h1>Quiénes usan Molly</h1>
           <p className="muted">{updatedAt ? `Actualizado a las ${updatedAt.toLocaleTimeString('es')}` : 'Cargando…'}</p>
         </div>
         {failed && <p className="alert" role="alert">No pudimos leer los datos del servidor. {updatedAt ? 'Ves la última lectura correcta.' : 'Comprueba que esté en marcha.'} Reintentamos cada 10 segundos.</p>}
 
-        {stats && <Totals totals={stats.totals} />}
+        {stats && (
+          <>
+            <Totals totals={stats.totals} demo={stats.demoUsers} />
+            <div className="charts">
+              <Preferences rows={stats.byPreference} total={stats.totals.users} />
+              <Ages rows={stats.byAge} total={stats.totals.users} />
+            </div>
+          </>
+        )}
         <div className="cols">
-          {stats && <Customers customers={stats.customers} />}
+          {stats && <Dishes rows={stats.byDish} total={stats.totals.picks} />}
           <Database health={health} checked={Boolean(updatedAt) || failed} />
         </div>
-        {burgers && <Burgers burgers={burgers} sold={stats?.sold || {}} />}
       </main>
     </>
   );
 }
 
-function Totals({ totals }) {
+function Totals({ totals, demo }) {
   const items = [
-    ['Ingresos simulados', formatPrice(totals.revenue)],
-    ['Órdenes', totals.orders],
-    ['Hamburguesas vendidas', totals.units],
-    ['Clientes', totals.customers],
-    ['Ticket promedio', formatPrice(totals.averageTicket)]
+    ['Personas registradas', totals.users],
+    ['Entraron hoy', totals.visitsToday],
+    ['Edad promedio', totals.averageAge === null ? 'Sin datos' : `${totals.averageAge} años`],
+    ['Platos elegidos', totals.picks]
   ];
-  return <dl className="totals">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+  return (
+    <div>
+      <dl className="totals">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {demo > 0 && <p className="muted">Incluye {demo} personas de ejemplo, para que veas los gráficos con datos. No aparecen al conectar MySQL.</p>}
+    </div>
+  );
 }
 
-function Customers({ customers }) {
-  const [segment, setSegment] = useState(null);
-  const shown = customers.filter((c) => !segment || c.segment === segment);
-  const top = Math.max(1, ...customers.map((c) => c.spent));
-  const demo = customers.filter((c) => c.demo).length;
+const share = (count, total) => (total ? Math.round((count / total) * 100) : 0);
+const people = (n) => `${n} ${n === 1 ? 'persona' : 'personas'}`;
 
+// Un solo color: la longitud compara cantidades y el texto dice de qué se trata.
+function Preferences({ rows, total }) {
+  const top = Math.max(1, ...rows.map((r) => r.count));
+  const sorted = [...rows].sort((a, b) => b.count - a.count);
   return (
     <section>
-      <h2>Clientes según consumo</h2>
-      {demo > 0 && <p className="muted">Incluye {demo} clientes de ejemplo. No aparecen al conectar MySQL.</p>}
-      <div className="segments" role="group" aria-label="Filtrar clientes por consumo">
-        {SEGMENTS.map(([id, label, range]) => {
-          const group = customers.filter((c) => c.segment === id);
-          return (
-            <button type="button" key={id} aria-pressed={segment === id} onClick={() => setSegment(segment === id ? null : id)}>
-              <strong>{group.length}</strong>
-              <span>{label}</span>
-              <small>{range}</small>
-              <small>{formatPrice(group.reduce((n, c) => n + c.spent, 0))} en total</small>
-            </button>
-          );
-        })}
+      <h2>Tipo de comida preferido</h2>
+      {total === 0 ? <p className="empty">Aparecerá con la primera cuenta.</p> : (
+        <ul className="bars">
+          {sorted.map(({ id, count }) => (
+            <li key={id} tabIndex={0} data-tip={`${people(count)}, ${share(count, total)}% del total`}>
+              <span className="name"><i dangerouslySetInnerHTML={{ __html: prefIcon(id) }} />{PREFERENCES[id].label}</span>
+              <span className="track"><b style={{ width: `${(count / top) * 100}%` }} /></span>
+              <span className="value">{count} <small>{share(count, total)}%</small></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Ages({ rows, total }) {
+  const top = Math.max(1, ...rows.map((r) => r.count));
+  return (
+    <section>
+      <h2>Edades de quienes ingresan</h2>
+      {total === 0 ? <p className="empty">Aparecerá con la primera cuenta.</p> : (
+        <ul className="columns">
+          {rows.map(({ label, count }) => (
+            <li key={label} tabIndex={0} data-tip={`${people(count)}, ${share(count, total)}% del total`}>
+              <span className="value">{count}</span>
+              <span className="col"><b style={{ height: `${(count / top) * 100}%` }} /></span>
+              <span className="label">{label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Dishes({ rows, total }) {
+  const [filter, setFilter] = useState('todos');
+  const top = Math.max(1, ...rows.map((r) => r.count));
+  const shown = rows.filter(({ slug }) => filter === 'todos' || findDish(slug).preference === filter);
+  return (
+    <section>
+      <h2>Comidas más elegidas</h2>
+      <div className="filters" role="group" aria-label="Filtrar platos por tipo de comida">
+        {[['todos', 'Todas'], ...Object.entries(PREFERENCES).map(([id, p]) => [id, p.label])].map(([id, label]) => (
+          <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+        ))}
       </div>
-      {shown.length === 0 ? (
-        <p className="empty">{customers.length ? 'Ningún cliente en este grupo.' : 'Aún no hay clientes. Aparecerán con la primera orden de la app.'}</p>
-      ) : (
-        <div className="scroll">
-          <table>
-            <thead><tr><th>Cliente</th><th className="num">Órdenes</th><th className="num">Burgers</th><th>Gasto</th><th>Favorita</th></tr></thead>
-            <tbody>
-              {shown.map((c) => (
-                <tr key={c.id}>
-                  <th scope="row">{c.name}</th>
-                  <td className="num">{c.orders}</td>
-                  <td className="num">{c.units}</td>
-                  <td><div className="spend"><i style={{ width: `${(c.spent / top) * 100}px` }} />{formatPrice(c.spent)}</div></td>
-                  <td>{c.favorite || 'Sin datos'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {total === 0 ? <p className="empty">Aún nadie elige un plato. Aparecerán aquí cuando lo hagan en la web o en la app.</p> : (
+        <ol className="bars dishes">
+          {shown.map(({ slug, count }) => {
+            const dish = findDish(slug);
+            return (
+              <li key={slug} tabIndex={0} data-tip={`Elegido ${count} ${count === 1 ? 'vez' : 'veces'}, ${share(count, total)}% del total`}>
+                <span className="name"><img src={photoOf(slug, { mini: true })} alt="" width="44" height="44" loading="lazy" /><span>{dish.name}<small>{PREFERENCES[dish.preference].label}</small></span></span>
+                <span className="track"><b style={{ width: `${(count / top) * 100}%` }} /></span>
+                <span className="value">{count}</span>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </section>
   );
@@ -225,11 +254,11 @@ function Database({ health, checked }) {
   if (!health && checked) {
     state = { tone: 'bad', icon: '✕', title: 'Servidor sin respuesta', text: 'No pudimos consultar el estado.' };
   } else if (db?.connected) {
-    state = { tone: 'ok', icon: '✓', title: 'MySQL conectado', text: 'La carta, las órdenes y los clientes se guardan en la base.' };
+    state = { tone: 'ok', icon: '✓', title: 'MySQL conectado', text: 'Las cuentas, los días con sesión y los platos elegidos se guardan en la base.' };
   } else if (db?.configured) {
-    state = { tone: 'bad', icon: '✕', title: 'MySQL sin conexión', text: 'La app guarda las órdenes en el celular y las envía al volver la conexión.' };
+    state = { tone: 'bad', icon: '✕', title: 'MySQL sin conexión', text: 'Nadie puede entrar ni elegir platos hasta recuperar la conexión.' };
   } else if (db) {
-    state = { tone: 'warn', icon: '!', title: 'En memoria', text: 'Las órdenes se pierden al reiniciar el servidor. Define DB_HOST o DATABASE_URL para guardarlas.' };
+    state = { tone: 'warn', icon: '!', title: 'En memoria', text: 'Las cuentas se pierden al reiniciar el servidor. Define DB_HOST o DATABASE_URL para guardarlas.' };
   }
   const minutes = health ? Math.floor(health.uptime / 60) : 0;
   return (
@@ -245,51 +274,6 @@ function Database({ health, checked }) {
           <div><dt>Servidor activo</dt><dd>{minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`}</dd></div>
           {db.error && <div><dt>Último error</dt><dd>{db.error}</dd></div>}
         </dl>
-      )}
-    </section>
-  );
-}
-
-function stockState(stock) {
-  if (stock <= 0) return ['bad', '✕', 'Agotada'];
-  if (stock <= LOW_STOCK) return ['warn', '!', 'Quedan pocas'];
-  return ['ok', '✓', 'Disponible'];
-}
-
-function Burgers({ burgers, sold }) {
-  const [all, setAll] = useState(false);
-  const available = burgers.filter((b) => b.stock > 0);
-  const shown = all ? burgers : available;
-  return (
-    <section>
-      <div className="title">
-        <h2>Hamburguesas disponibles <span className="muted">{available.length} de {burgers.length}</span></h2>
-        <label className="check"><input id="show-all" type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Mostrar también las agotadas</label>
-      </div>
-      {shown.length === 0 ? <p className="empty">No hay hamburguesas disponibles.</p> : (
-        <div className="scroll">
-          <table className="burgers">
-            <thead><tr><th>Hamburguesa</th><th>Nivel</th><th className="num">Precio</th><th className="num">Proteínas</th><th className="num">Grasas</th><th className="num">Vendidas</th><th className="num">Stock</th><th>Estado</th></tr></thead>
-            <tbody>
-              {shown.map((b) => {
-                const [tone, icon, label] = stockState(b.stock);
-                const { protein, fat } = macrosOf(b.layers);
-                return (
-                  <tr key={b.id}>
-                    <th scope="row"><div className="name"><img src={photoOf(b.slug, { mini: true })} alt="" width="52" height="52" loading="lazy" />{b.name}</div></th>
-                    <td><span className={`level ${b.level}`}><i aria-hidden="true"><b /></i>{LEVELS[b.level]?.label || b.level}</span></td>
-                    <td className="num">{formatPrice(b.price)}</td>
-                    <td className="num">{protein} g</td>
-                    <td className="num">{fat} g</td>
-                    <td className="num">{sold[b.slug] || 0}</td>
-                    <td className="num">{b.stock}</td>
-                    <td><span className={`state ${tone}`}><b aria-hidden="true">{icon}</b>{label}</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
       )}
     </section>
   );

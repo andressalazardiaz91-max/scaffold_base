@@ -1,49 +1,41 @@
 const mysql = require('mysql2/promise');
 
-// Tablas propias de Hamburger Rapid. La tabla `products` de la plantilla no se usa ni se modifica.
+// Tablas con prefijo propio: no se tocan las de la plantilla ni las de versiones anteriores.
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS burgers (
+  `CREATE TABLE IF NOT EXISTS molly_users (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    slug VARCHAR(120) NOT NULL UNIQUE,
-    name VARCHAR(255) NOT NULL,
-    level VARCHAR(20) NOT NULL,
-    price DECIMAL(10,2) NOT NULL,
-    stock INT NOT NULL DEFAULT 0,
-    description TEXT,
-    layers TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  )`,
-  `CREATE TABLE IF NOT EXISTS customers (
-    id VARCHAR(64) PRIMARY KEY,
     name VARCHAR(60) NOT NULL,
+    email VARCHAR(190) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    birth_year SMALLINT NOT NULL,
+    preference VARCHAR(20) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
-  `CREATE TABLE IF NOT EXISTS orders (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    ref VARCHAR(64) NOT NULL UNIQUE,
-    customer_id VARCHAR(64) NOT NULL,
-    offer_id VARCHAR(40),
-    subtotal DECIMAL(10,2) NOT NULL,
-    discount DECIMAL(10,2) NOT NULL,
-    total DECIMAL(10,2) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX (customer_id)
+  `CREATE TABLE IF NOT EXISTS molly_sessions (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id INT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    INDEX (expires_at)
   )`,
-  `CREATE TABLE IF NOT EXISTS order_items (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    order_id INT NOT NULL,
+  // Días en formato AAAA-MM-DD, hora de Lima.
+  `CREATE TABLE IF NOT EXISTS molly_visits (
+    user_id INT NOT NULL,
+    day CHAR(10) NOT NULL,
+    PRIMARY KEY (user_id, day)
+  )`,
+  `CREATE TABLE IF NOT EXISTS molly_picks (
+    user_id INT NOT NULL,
+    day CHAR(10) NOT NULL,
     slug VARCHAR(120) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    price DECIMAL(10,2) NOT NULL,
-    qty INT NOT NULL,
-    INDEX (order_id)
+    PRIMARY KEY (user_id, day, slug)
   )`
 ];
 
 const RETRY_MS = 30000;
+const AGES = [['Menos de 18', 0], ['18 a 24', 18], ['25 a 34', 25], ['35 a 44', 35], ['45 a 54', 45], ['55 o más', 55]];
 
-let menu = null; // módulo apps/shared/menu.mjs
-let memory = { burgers: [], customers: new Map(), orders: [] };
+let catalog = null; // módulo apps/shared/dishes.mjs
+const memory = { users: [], sessions: new Map(), visits: [], picks: [] };
 let pool = null;
 let isConnectedToMySQL = false;
 let lastDbError = null;
@@ -72,38 +64,12 @@ function dbConfig() {
   };
 }
 
-async function seedBurgers(conn) {
-  for (const b of menu.BURGERS) {
-    await conn.query(
-      'INSERT INTO burgers (slug, name, level, price, stock, description, layers) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [b.slug, b.name, b.level, b.price, b.stock, b.description, JSON.stringify(b.layers)]
-    );
-  }
-}
-
-// Textos e ingredientes salen siempre de menu.mjs, para que coincidan con las fotos. Precio y stock no se tocan.
-async function syncContent(conn) {
-  for (const b of menu.BURGERS) {
-    await conn.query(
-      'UPDATE burgers SET name = ?, level = ?, description = ?, layers = ? WHERE slug = ?',
-      [b.name, b.level, b.description, JSON.stringify(b.layers), b.slug]
-    );
-  }
-}
-
-// Verifica la conexión, crea las tablas y siembra la carta si está vacía.
+// Verifica la conexión, y crea las tablas.
 async function openPool(candidate) {
   let conn;
   try {
     conn = await candidate.getConnection();
     for (const sql of SCHEMA) await conn.query(sql);
-    const [rows] = await conn.query('SELECT COUNT(*) AS count FROM burgers');
-    if (rows[0].count === 0) {
-      console.log(`🌱 [DB] Sembrando la carta (${menu.BURGERS.length} hamburguesas)...`);
-      await seedBurgers(conn);
-    } else {
-      await syncContent(conn);
-    }
     conn.release();
   } catch (error) {
     if (conn) conn.release();
@@ -153,18 +119,17 @@ async function connect() {
       console.log(`✅ [DB] Conectado a MySQL en ${ip}`);
     } catch (e) {
       isConnectedToMySQL = false;
-      console.warn(`⚠️ [DB] MySQL no disponible (${e.message}). La carta se sirve desde memoria.`);
+      console.warn(`⚠️ [DB] MySQL no disponible (${e.message}). Las cuentas quedan en pausa hasta recuperar la conexión.`);
     }
   }
 }
 
 async function initDB() {
-  menu = await import('../../apps/shared/menu.mjs');
-  memory.burgers = menu.BURGERS.map((b) => ({ ...b }));
+  catalog = await import('../../apps/shared/dishes.mjs');
 
   if (!isConfigured()) {
-    console.log('ℹ️ [DB] Sin DB_HOST ni DATABASE_URL. Operando en memoria con clientes de ejemplo.');
-    seedDemoOrders();
+    console.log('ℹ️ [DB] Sin DB_HOST ni DATABASE_URL. Operando en memoria con usuarios de ejemplo.');
+    seedDemo();
     return;
   }
   await connect();
@@ -177,262 +142,185 @@ function retryIfNeeded() {
   }
 }
 
-// --- Datos de ejemplo (solo sin base de datos configurada) ---
-function seedDemoOrders() {
-  // [nombre, [[horas atrás, oferta, [[índice de hamburguesa, cantidad], ...]], ...]]
-  const demo = [
-    ['Lucía Paredes', [[3, 'corona', [[0, 2], [1, 1]]], [50, 'mesa', [[0, 3], [2, 1]]], [98, 'duo', [[3, 2]]], [143, null, [[9, 1]]]]],
-    ['Mateo Quiroga', [[8, 'mesa', [[9, 2], [0, 2]]], [74, 'duo', [[2, 2], [8, 1]]], [121, null, [[2, 1]]]]],
-    ['Valeria Núñez', [[26, 'duo', [[7, 2], [5, 1]]], [99, 'duo', [[7, 2]]], [150, null, [[1, 1]]]]],
-    ['Bruno Salcedo', [[5, 'duo', [[8, 2], [3, 1]]], [78, 'duo', [[3, 2]]]]],
-    ['Camila Ríos', [[30, 'corona', [[0, 1], [6, 1]]], [102, 'duo', [[6, 2]]]]],
-    ['Diego Montes', [[12, 'duo', [[1, 2], [4, 1]]], [127, null, [[1, 1]]]]],
-    ['Renata Solís', [[55, 'duo', [[6, 2]]], [146, null, [[6, 1]]]]],
-    ['Tomás Beltrán', [[33, null, [[9, 1]]]]],
-    ['Irene Cáceres', [[80, 'duo', [[5, 1], [4, 1]]]]],
-    ['Joaquín Vera', [[125, null, [[4, 1]]]]]
-  ];
-  demo.forEach(([name, orders], c) => {
-    const customerId = `demo-${c + 1}`;
-    memory.customers.set(customerId, { id: customerId, name, demo: true });
-    orders.forEach(([hoursAgo, offerId, lines], o) => {
-      const items = lines.map(([i, qty]) => {
-        const { slug, name: burger, price } = menu.BURGERS[i];
-        return { slug, name: burger, price, qty };
-      });
-      const { subtotal, discount, total, offerId: applied } = menu.quoteOrder(items, offerId);
-      memory.orders.push({
-        ref: `${customerId}-${o + 1}`, customerId, offerId: applied, items, subtotal, discount, total,
-        createdAt: new Date(Date.now() - hoursAgo * 3600000).toISOString()
-      });
-    });
-  });
-}
-
-// --- Carta ---
-function toBurger(row) {
-  let layers = [];
-  try { layers = JSON.parse(row.layers); } catch { /* fila editada a mano: se muestra sin ingredientes */ }
-  return { ...row, price: Number(row.price), layers };
-}
-
-async function getProducts() {
+// Con MySQL configurado pero caído no se escribe en memoria: se perdería sin avisar.
+function useMySQL() {
+  if (isConnectedToMySQL) return true;
+  if (!isConfigured()) return false;
   retryIfNeeded();
-  if (!isConnectedToMySQL) return memory.burgers;
-  const [rows] = await pool.query(
-    'SELECT id, slug, name, level, price, stock, description, layers FROM burgers ORDER BY id'
-  );
-  return rows.map(toBurger);
+  throw new ApiError(503, 'El servicio no está disponible. Inténtalo en unos minutos.');
 }
 
-async function addProduct({ name, level, price, stock, description, layers }) {
-  const slug = `${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString(36)}`;
-  const burger = {
-    slug, name, price,
-    level: menu.LEVELS[level] ? level : 'clasica',
-    stock: Math.max(0, parseInt(stock, 10) || 0),
-    description: description || '',
-    layers: Array.isArray(layers) && layers.length ? layers.filter((l) => menu.INGREDIENTS[l]) : menu.BURGERS[1].layers
-  };
-  if (isConnectedToMySQL) {
+const LIMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' });
+const today = (offset = 0) => LIMA.format(new Date(Date.now() - offset * 86400000));
+
+// --- Datos de ejemplo (solo sin base de datos configurada) ---
+function seedDemo() {
+  // [edad, preferencia, días con sesión]
+  const demo = [
+    [22, 'vegano', 9], [31, 'carnivoro', 12], [27, 'marino', 6], [45, 'carnivoro', 4], [19, 'vegetariano', 8], [38, 'marino', 10],
+    [29, 'vegano', 14], [33, 'carnivoro', 7], [24, 'vegetariano', 5], [52, 'marino', 3], [26, 'carnivoro', 11], [61, 'vegetariano', 2],
+    [30, 'vegano', 8], [41, 'carnivoro', 6], [17, 'carnivoro', 4], [28, 'marino', 9], [36, 'vegetariano', 7], [23, 'carnivoro', 5],
+    [34, 'marino', 6], [47, 'vegano', 3], [25, 'carnivoro', 10], [32, 'vegetariano', 4], [57, 'carnivoro', 2], [21, 'vegano', 7]
+  ];
+  const year = Number(today().slice(0, 4));
+  demo.forEach(([age, preference, days], i) => {
+    const id = -(i + 1);
+    memory.users.push({ id, name: `Ejemplo ${i + 1}`, email: null, passwordHash: null, birthYear: year - age, preference, demo: true });
+    const own = catalog.DISHES.filter((d) => d.preference === preference);
+    for (let n = 0; n < days; n++) {
+      const day = today(n * 2 + (i % 3));
+      memory.visits.push({ userId: id, day });
+      // Los primeros platos de cada grupo se eligen más; de vez en cuando prueban otro tipo.
+      const pool = (n + i) % 5 === 0 ? catalog.DISHES : own;
+      memory.picks.push({ userId: id, day, slug: pool[Math.floor(((n * 7 + i * 3) % 10) ** 2 / 100 * pool.length)].slug });
+    }
+  });
+}
+
+// --- Cuentas ---
+const toUser = (row) => row && {
+  id: row.id, name: row.name, email: row.email, passwordHash: row.password_hash, birthYear: row.birth_year, preference: row.preference
+};
+
+async function createUser({ name, email, passwordHash, birthYear, preference }) {
+  const taken = () => new ApiError(409, 'Ya hay una cuenta con ese correo. Inicia sesión.');
+  if (!useMySQL()) {
+    if (memory.users.some((u) => u.email === email)) throw taken();
+    const user = { id: memory.users.filter((u) => !u.demo).length + 1, name, email, passwordHash, birthYear, preference };
+    memory.users.push(user);
+    return user;
+  }
+  try {
     const [result] = await pool.query(
-      'INSERT INTO burgers (slug, name, level, price, stock, description, layers) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [slug, burger.name, burger.level, burger.price, burger.stock, burger.description, JSON.stringify(burger.layers)]
+      'INSERT INTO molly_users (name, email, password_hash, birth_year, preference) VALUES (?, ?, ?, ?, ?)',
+      [name, email, passwordHash, birthYear, preference]
     );
-    return { id: result.insertId, ...burger };
-  }
-  const created = { id: Math.max(0, ...memory.burgers.map((b) => b.id)) + 1, ...burger };
-  memory.burgers.push(created);
-  return created;
-}
-
-async function deleteProduct(id) {
-  const numId = parseInt(id, 10);
-  if (isConnectedToMySQL) {
-    await pool.query('DELETE FROM burgers WHERE id = ?', [numId]);
-    return;
-  }
-  memory.burgers = memory.burgers.filter((b) => b.id !== numId);
-}
-
-// Restablece la carta y su stock. Las órdenes y los clientes se conservan.
-async function resetProducts() {
-  if (!isConnectedToMySQL) {
-    memory.burgers = menu.BURGERS.map((b) => ({ ...b }));
-    return;
-  }
-  await inTransaction(async (conn) => {
-    await conn.query('DELETE FROM burgers');
-    await seedBurgers(conn);
-  });
-}
-
-// --- Órdenes ---
-async function inTransaction(work) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await work(conn);
-    await conn.commit();
-    return result;
+    return { id: result.insertId, name, email, birthYear, preference };
   } catch (error) {
-    await conn.rollback().catch(() => {});
-    throw error;
-  } finally {
-    conn.release();
+    throw error.code === 'ER_DUP_ENTRY' ? taken() : error;
   }
 }
 
-function priceItems(burgers, requested) {
-  return requested.map(({ slug, qty }) => {
-    const burger = burgers.find((b) => b.slug === slug);
-    if (!burger) throw new ApiError(409, 'Una hamburguesa de tu orden ya no está en la carta.');
-    if (burger.stock < qty) {
-      throw new ApiError(409, burger.stock > 0
-        ? `Solo quedan ${burger.stock} de ${burger.name}.`
-        : `${burger.name} está agotada.`);
-    }
-    return { slug, name: burger.name, price: Number(burger.price), qty };
-  });
+async function findUserByEmail(email) {
+  if (!useMySQL()) return memory.users.find((u) => u.email === email);
+  const [rows] = await pool.query('SELECT * FROM molly_users WHERE email = ?', [email]);
+  return toUser(rows[0]);
 }
 
-// `ref` la genera la app: reenviar la misma orden no la duplica.
-async function createOrder({ ref, customer, items, offerId }) {
-  if (isConfigured() && !isConnectedToMySQL) {
-    retryIfNeeded();
-    throw new ApiError(503, 'La base de datos no está disponible.');
+async function updateUser(id, { name, birthYear, preference }) {
+  if (!useMySQL()) {
+    Object.assign(memory.users.find((u) => u.id === id), { name, birthYear, preference });
+    return;
   }
-  // Orden fijo para que dos compras simultáneas no se bloqueen entre sí.
-  const requested = [...items].sort((a, b) => a.slug.localeCompare(b.slug));
+  await pool.query('UPDATE molly_users SET name = ?, birth_year = ?, preference = ? WHERE id = ?', [name, birthYear, preference, id]);
+}
 
-  if (!isConnectedToMySQL) {
-    const existing = memory.orders.find((o) => o.ref === ref);
-    if (existing) return existing;
-    const priced = priceItems(memory.burgers, requested);
-    priced.forEach(({ slug, qty }) => { memory.burgers.find((b) => b.slug === slug).stock -= qty; });
-    memory.customers.set(customer.id, { id: customer.id, name: customer.name, demo: false });
-    const { subtotal, discount, total, offerId: applied } = menu.quoteOrder(priced, offerId);
-    const order = {
-      ref, customerId: customer.id, offerId: applied, items: priced, subtotal, discount, total,
-      createdAt: new Date().toISOString()
+async function createSession(tokenHash, userId, expiresAt) {
+  const now = Date.now();
+  if (!useMySQL()) {
+    for (const [key, s] of memory.sessions) if (s.expiresAt <= now) memory.sessions.delete(key);
+    memory.sessions.set(tokenHash, { userId, expiresAt });
+    return;
+  }
+  await pool.query('DELETE FROM molly_sessions WHERE expires_at <= ?', [now]);
+  await pool.query('INSERT INTO molly_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [tokenHash, userId, expiresAt]);
+}
+
+async function findUserBySession(tokenHash) {
+  if (!useMySQL()) {
+    const session = memory.sessions.get(tokenHash);
+    return session && session.expiresAt > Date.now() ? memory.users.find((u) => u.id === session.userId) : undefined;
+  }
+  const [rows] = await pool.query(
+    'SELECT u.* FROM molly_sessions s JOIN molly_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+    [tokenHash, Date.now()]
+  );
+  return toUser(rows[0]);
+}
+
+async function deleteSession(tokenHash) {
+  if (!useMySQL()) {
+    memory.sessions.delete(tokenHash);
+    return;
+  }
+  await pool.query('DELETE FROM molly_sessions WHERE token_hash = ?', [tokenHash]);
+}
+
+// --- Calendario y platos elegidos ---
+async function recordVisit(userId) {
+  const day = today();
+  if (useMySQL()) {
+    await pool.query('INSERT IGNORE INTO molly_visits (user_id, day) VALUES (?, ?)', [userId, day]);
+  } else if (!memory.visits.some((v) => v.userId === userId && v.day === day)) {
+    memory.visits.push({ userId, day });
+  }
+}
+
+async function getHistory(userId) {
+  if (!useMySQL()) {
+    return {
+      today: today(),
+      visits: memory.visits.filter((v) => v.userId === userId).map((v) => v.day),
+      picks: memory.picks.filter((p) => p.userId === userId).map(({ day, slug }) => ({ day, slug }))
     };
-    memory.orders.push(order);
-    return order;
   }
-
-  const findExisting = async (conn) => {
-    const [rows] = await conn.query('SELECT * FROM orders WHERE ref = ?', [ref]);
-    if (!rows.length) return null;
-    const [lines] = await conn.query('SELECT slug, name, price, qty FROM order_items WHERE order_id = ?', [rows[0].id]);
-    return toOrder(rows[0], lines);
-  };
-
-  try {
-    return await inTransaction(async (conn) => {
-      const existing = await findExisting(conn);
-      if (existing) return existing;
-
-      const [stock] = await conn.query(
-        'SELECT slug, name, price, stock FROM burgers WHERE slug IN (?) ORDER BY slug FOR UPDATE',
-        [requested.map((i) => i.slug)]
-      );
-      const priced = priceItems(stock, requested);
-      for (const { slug, qty } of priced) {
-        await conn.query('UPDATE burgers SET stock = stock - ? WHERE slug = ?', [qty, slug]);
-      }
-      const { subtotal, discount, total, offerId: applied } = menu.quoteOrder(priced, offerId);
-      await conn.query(
-        'INSERT INTO customers (id, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name)',
-        [customer.id, customer.name]
-      );
-      const [result] = await conn.query(
-        'INSERT INTO orders (ref, customer_id, offer_id, subtotal, discount, total) VALUES (?, ?, ?, ?, ?, ?)',
-        [ref, customer.id, applied, subtotal, discount, total]
-      );
-      await conn.query(
-        'INSERT INTO order_items (order_id, slug, name, price, qty) VALUES ?',
-        [priced.map((i) => [result.insertId, i.slug, i.name, i.price, i.qty])]
-      );
-      return { ref, customerId: customer.id, offerId: applied, items: priced, subtotal, discount, total, createdAt: new Date().toISOString() };
-    });
-  } catch (error) {
-    // Dos envíos simultáneos de la misma orden: gana el primero.
-    if (error.code === 'ER_DUP_ENTRY') {
-      const existing = await findExisting(pool);
-      if (existing) return existing;
-    }
-    throw error;
-  }
+  const [[visits], [picks]] = await Promise.all([
+    pool.query('SELECT day FROM molly_visits WHERE user_id = ? ORDER BY day', [userId]),
+    pool.query('SELECT day, slug FROM molly_picks WHERE user_id = ? ORDER BY day', [userId])
+  ]);
+  return { today: today(), visits: visits.map((v) => v.day), picks };
 }
 
-function toOrder(row, lines) {
-  return {
-    ref: row.ref, customerId: row.customer_id, offerId: row.offer_id,
-    items: lines.map(({ slug, name, price, qty }) => ({ slug, name, price: Number(price), qty })),
-    subtotal: Number(row.subtotal), discount: Number(row.discount), total: Number(row.total),
-    createdAt: new Date(row.created_at).toISOString()
-  };
+const isDish = (slug) => Boolean(catalog.findDish(slug));
+
+// Solo se elige o se quita para hoy: los días pasados quedan como registro.
+async function setPick(userId, slug, chosen) {
+  const day = today();
+  if (useMySQL()) {
+    await pool.query(chosen
+      ? 'INSERT IGNORE INTO molly_picks (user_id, day, slug) VALUES (?, ?, ?)'
+      : 'DELETE FROM molly_picks WHERE user_id = ? AND day = ? AND slug = ?', [userId, day, slug]);
+    return;
+  }
+  memory.picks = memory.picks.filter((p) => !(p.userId === userId && p.day === day && p.slug === slug));
+  if (chosen) memory.picks.push({ userId, day, slug });
 }
 
 // --- Métricas del panel ---
-const segmentOf = (units) => (units >= 8 ? 'frecuente' : units >= 4 ? 'habitual' : 'ocasional');
-const cents = (n) => Math.round(n * 100);
-
 async function getStats() {
-  retryIfNeeded();
-  let customers;
-  let orders;
-  if (isConnectedToMySQL) {
-    const [[customerRows], [orderRows], [itemRows]] = await Promise.all([
-      pool.query('SELECT id, name FROM customers'),
-      pool.query('SELECT * FROM orders'),
-      pool.query('SELECT order_id, slug, name, price, qty FROM order_items')
+  let users;
+  let picks;
+  let visits;
+  if (useMySQL()) {
+    const [[userRows], [pickRows], [visitRows]] = await Promise.all([
+      pool.query('SELECT birth_year AS birthYear, preference, COUNT(*) AS n FROM molly_users GROUP BY birth_year, preference'),
+      pool.query('SELECT slug, COUNT(*) AS n FROM molly_picks GROUP BY slug'),
+      pool.query('SELECT COUNT(*) AS n FROM molly_visits WHERE day = ?', [today()])
     ]);
-    const lines = new Map();
-    itemRows.forEach((i) => lines.set(i.order_id, [...(lines.get(i.order_id) || []), i]));
-    customers = customerRows;
-    orders = orderRows.map((o) => toOrder(o, lines.get(o.id) || []));
+    users = userRows;
+    picks = pickRows;
+    visits = visitRows[0].n;
   } else {
-    customers = [...memory.customers.values()];
-    orders = memory.orders;
+    users = memory.users.map((u) => ({ ...u, n: 1 }));
+    picks = memory.picks.map((p) => ({ slug: p.slug, n: 1 }));
+    visits = memory.visits.filter((v) => v.day === today()).length;
   }
 
-  const sold = {};
-  const byCustomer = new Map(customers.map((c) => [c.id, {
-    id: c.id, name: c.name, demo: Boolean(c.demo), orders: 0, units: 0, spent: 0, lastOrder: null, burgers: {}
-  }]));
-  for (const order of orders) {
-    const c = byCustomer.get(order.customerId);
-    for (const i of order.items) {
-      sold[i.slug] = (sold[i.slug] || 0) + i.qty;
-      if (c) {
-        c.units += i.qty;
-        c.burgers[i.name] = (c.burgers[i.name] || 0) + i.qty;
-      }
-    }
-    if (c) {
-      c.orders += 1;
-      c.spent += cents(order.total);
-      if (!c.lastOrder || order.createdAt > c.lastOrder) c.lastOrder = order.createdAt;
-    }
-  }
-
-  const revenue = orders.reduce((n, o) => n + cents(o.total), 0);
+  const sum = (rows) => rows.reduce((n, r) => n + Number(r.n), 0);
+  const year = Number(today().slice(0, 4));
+  const ageIndex = (u) => AGES.findLastIndex(([, from]) => year - u.birthYear >= from);
+  const total = sum(users);
   return {
     totals: {
-      revenue: revenue / 100,
-      orders: orders.length,
-      units: Object.values(sold).reduce((a, b) => a + b, 0),
-      customers: byCustomer.size,
-      averageTicket: orders.length ? Math.round(revenue / orders.length) / 100 : 0
+      users: total,
+      visitsToday: visits,
+      picks: sum(picks),
+      averageAge: total ? Math.round(users.reduce((n, u) => n + (year - u.birthYear) * Number(u.n), 0) / total) : null
     },
-    customers: [...byCustomer.values()].map(({ burgers, ...c }) => ({
-      ...c,
-      spent: c.spent / 100,
-      segment: segmentOf(c.units),
-      favorite: Object.entries(burgers).sort((a, b) => b[1] - a[1])[0]?.[0] || null
-    })).sort((a, b) => b.spent - a.spent),
-    sold
+    demoUsers: users.filter((u) => u.demo).length,
+    byPreference: Object.keys(catalog.PREFERENCES).map((id) => ({ id, count: sum(users.filter((u) => u.preference === id)) })),
+    byAge: AGES.map(([label], i) => ({ label, count: sum(users.filter((u) => ageIndex(u) === i)) })),
+    byDish: catalog.DISHES.map(({ slug }) => ({ slug, count: sum(picks.filter((p) => p.slug === slug)) })).sort((x, y) => y.count - x.count)
   };
 }
 
@@ -465,14 +353,9 @@ async function checkDb() {
 }
 
 module.exports = {
-  ApiError,
-  initDB,
-  getProducts,
-  addProduct,
-  deleteProduct,
-  resetProducts,
-  createOrder,
-  getStats,
-  getDbStatus,
-  checkDb
+  ApiError, initDB, getDbStatus, checkDb,
+  createUser, findUserByEmail, updateUser,
+  createSession, findUserBySession, deleteSession,
+  recordVisit, getHistory, isDish, setPick,
+  getStats
 };

@@ -1,8 +1,8 @@
 {
-  "name": "hamburger-rapid",
+  "name": "cooking-with-molly",
   "version": "1.0.0",
   "private": true,
-  "description": "Hamburger Rapid: landing (Astro), app móvil (PWA React), panel administrativo (React), API Node.js y MySQL.",
+  "description": "Cooking with Molly: web (Astro), app móvil (PWA React), panel administrativo (React), API Node.js y MySQL.",
   "scripts": {
     "install:all": "cd apps/ecommerce && npm install && cd ../pwa && npm install && cd ../admin && npm install && cd ../../server && npm install",
     "build:ecommerce": "npm run build --prefix apps/ecommerce",

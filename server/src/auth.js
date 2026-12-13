@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
 // Una sola cuenta de administrador, con contraseña en ADMIN_PASSWORD.
-const COOKIE = 'hr_admin';
+const COOKIE = 'molly_admin';
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const MAX_FAILURES = 5;
 const WINDOW_MS = 15 * 60 * 1000;
@@ -27,7 +27,7 @@ function sweep(now) {
 }
 
 function sessionKey(req) {
-  const match = /(?:^|;\s*)hr_admin=([\w-]+)/.exec(req.headers.cookie || '');
+  const match = /(?:^|;\s*)molly_admin=([\w-]+)/.exec(req.headers.cookie || '');
   return match ? sha256(match[1]).toString('hex') : null;
 }
 

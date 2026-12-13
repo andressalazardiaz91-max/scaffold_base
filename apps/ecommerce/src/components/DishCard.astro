@@ -1,0 +1,29 @@
+---
+import Facts from './Facts.astro';
+import Parts from './Parts.astro';
+import Pref from './Pref.astro';
+import Ring from './Ring.astro';
+const { dish } = Astro.props;
+---
+<li data-pref={dish.preference}>
+  <div class="art"><Ring dish={dish} /><Parts dish={dish} /></div>
+  <Pref id={dish.preference} />
+  <h3>{dish.name}</h3>
+  <p>{dish.description}</p>
+  <Facts dish={dish} />
+  <p class="sup">Suplemento sugerido: <strong>{dish.supplement[0]}</strong></p>
+  <a class="btn line" href={`/plato/${dish.slug}/`} aria-label={`Ver detalles de ${dish.name}`}>Ver detalles</a>
+</li>
+
+<style>
+  li { display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 22px; background: var(--soft); list-style: none; }
+  .art { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 6px; }
+  .art :global(.parts) { font-size: 14px; line-height: 1.25; gap: 9px; }
+  .art :global(.parts li) { align-items: start; }
+  .art :global(.parts i) { margin-top: 3px; }
+  .art :global(.parts b) { display: block; font-size: 17px; }
+  h3 { font-size: 27px; }
+  p { color: var(--muted); flex: 1; }
+  .sup { flex: none; color: var(--ink); font-size: 15px; }
+  .btn { margin-top: 4px; }
+</style>

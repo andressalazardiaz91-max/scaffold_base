@@ -1,0 +1,25 @@
+---
+import Layout from '../layouts/Layout.astro';
+import credits from '../credits.json';
+import { BRAND, DISHES } from '../../../shared/dishes.mjs';
+---
+<Layout title={`Créditos de fotos | ${BRAND}`} description="Autores y licencias de las fotos de los platos.">
+  <main class="wrap">
+    <h1>Créditos de fotos</h1>
+    <p>Las fotos vienen de Wikimedia Commons y están recortadas en cuadrado. Las versiones recortadas conservan la licencia de la original. Son referenciales: tu plato puede verse distinto.</p>
+    <ul>
+      {DISHES.map(({ slug, name }) => {
+        const c = credits[slug];
+        return <li><strong>{name}</strong><span><a href={c.url}>{c.title}</a>, de {c.author}</span>{c.licenseUrl ? <a href={c.licenseUrl}>{c.license}</a> : <span>{c.license}</span>}</li>;
+      })}
+    </ul>
+  </main>
+</Layout>
+<style>
+  main { padding-block: 48px 88px; }
+  h1 { font-size: clamp(38px, 5vw, 56px); }
+  p { margin-block: 16px 28px; max-width: 62ch; }
+  ul { padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: 200px minmax(0, 1fr) 140px; gap: 4px 24px; padding-block: 14px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  @media (max-width: 700px) { li { grid-template-columns: minmax(0, 1fr); } }
+</style>

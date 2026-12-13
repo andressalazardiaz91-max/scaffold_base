@@ -1,8 +1,8 @@
-const CACHE_NAME = 'hamburger-rapid-v2';
+const CACHE_NAME = 'cooking-with-molly-v1';
 const PHOTOS = [
-  'rey-de-las-burgers', 'burger-real-clasica', 'burger-real-doble', 'burger-doble-especial', 'clasica-sencilla',
-  'clasica-con-queso', 'verde-rapida', 'crispy-rapida', 'ahumada-bbq', 'triple-rapid'
-].map((slug) => `/burgers/${slug}-mini.webp`);
+  'lomo-saltado', 'ceviche', 'ensalada-de-quinua', 'papa-a-la-huancaina', 'aji-de-gallina', 'sudado-de-pescado',
+  'quinua-con-frejoles', 'solterito', 'anticuchos', 'arroz-chaufa', 'chupe-de-camarones', 'causa-de-palta'
+].map((slug) => `/platos/${slug}-mini.webp`);
 const ASSETS_TO_CACHE = ['/app/', '/app/manifest.json', '/app/icon-192.svg'];
 
 // Guarda la página junto con el JS y CSS que usa, para abrir sin conexión desde la primera visita.
@@ -12,7 +12,7 @@ async function precache() {
   const html = await (await cache.match('/app/')).text();
   await cache.addAll([...new Set(html.match(/\/app\/assets\/[\w.-]+/g) || [])]);
   // Sin las fotos la app también sirve: si una falla, no se cancela la instalación.
-  await Promise.allSettled([...PHOTOS, '/burgers/portada.webp'].map((url) => cache.add(url)));
+  await Promise.allSettled(PHOTOS.map((url) => cache.add(url)));
 }
 
 self.addEventListener('install', (event) => {

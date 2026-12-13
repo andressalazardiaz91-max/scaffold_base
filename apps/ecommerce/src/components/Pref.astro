@@ -1,0 +1,6 @@
+---
+import { PREFERENCES } from '../../../shared/dishes.mjs';
+import { prefIcon } from '../../../shared/plate.mjs';
+const { id } = Astro.props;
+---
+<span class="pref"><Fragment set:html={prefIcon(id)} />{PREFERENCES[id].label}</span>

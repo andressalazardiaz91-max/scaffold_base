@@ -1,230 +1,260 @@
-import React, { useEffect, useState } from 'react';
-import { BURGERS, LEVELS, OFFERS, formatPrice } from '../../shared/menu.mjs';
-import { MAX_QTY } from './store';
-import { Level, Macros, Photo, Sheet, Stepper } from './ui';
+import React, { useState } from 'react';
+import { WEEKDAYS, dayLabel, login, logout, monthLabel, monthWeeks, register, shiftMonth, streakOf, updateMe } from '../../shared/account.mjs';
+import { BRAND, DISHES, PREFERENCES, findDish, nutritionOf } from '../../shared/dishes.mjs';
+import { Facts, Plate, Pref, PrefIcon, Ring, Sheet } from './ui';
+import { load, save } from './store';
 
-// Avance simulado de la orden: [estado, segundos desde que se aceptó]
-const STEPS = [['Recibida', 0], ['En la plancha', 20], ['Lista', 60]];
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const formData = (e) => Object.fromEntries(new FormData(e.currentTarget));
 
-export function Menu({ menu, cart, setQty, onDetail, name }) {
-  const [level, setLevel] = useState('todas');
-  const shown = menu.filter((b) => level === 'todas' || b.level === level);
-  return (
-    <>
-      <header className="top">
-        <h1>{name ? `${name.split(' ')[0]}, ¿qué se te antoja?` : '¿Qué se te antoja hoy?'}</h1>
-        <div className="sunset"><img src="/burgers/portada.webp" alt="" width="679" height="907" /></div>
-      </header>
-      <div className="checker" aria-hidden="true" />
-      <div className="chips" role="group" aria-label="Filtrar por nivel">
-        {[['todas', { label: 'Todas' }], ...Object.entries(LEVELS)].map(([id, l]) => (
-          <button type="button" key={id} aria-pressed={level === id} onClick={() => setLevel(id)}>{l.label}</button>
-        ))}
-      </div>
-      <ul className="list">
-        {shown.map((b) => {
-          const qty = cart[b.slug] || 0;
-          let action = <button type="button" className="add" onClick={() => setQty(b, 1)} aria-label={`Agregar ${b.name}`}>Agregar</button>;
-          if (b.stock <= 0) action = <span className="muted">Agotada</span>;
-          else if (qty > 0) action = <Stepper qty={qty} max={Math.min(b.stock, MAX_QTY)} name={b.name} onChange={(n) => setQty(b, n)} />;
-          return (
-            <li key={b.slug} className={b.stock > 0 ? '' : 'out'}>
-              <button type="button" className="open" onClick={() => onDetail(b.slug)} aria-label={`Ver detalles de ${b.name}`}><Photo slug={b.slug} /></button>
-              <div>
-                <h2>{b.name}</h2>
-                <Level level={b.level} />
-                <p className="muted clamp">{b.description}</p>
-                <Macros layers={b.layers} />
-                <div className="between"><span className="price">{formatPrice(b.price)}</span>{action}</div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
-}
+const ProfileFields = ({ user = {} }) => (
+  <>
+    <label>Nombre<input name="name" autoComplete="name" maxLength="60" defaultValue={user.name} /></label>
+    <label>Año de nacimiento<input name="birthYear" inputMode="numeric" maxLength="4" placeholder="1995" defaultValue={user.birthYear} /></label>
+    <label>Tipo de comida
+      <select name="preference" defaultValue={user.preference}>
+        {Object.entries(PREFERENCES).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
+      </select>
+    </label>
+  </>
+);
 
-export function Offers({ offerId, setOfferId, quote, goMenu }) {
-  return (
-    <section className="pad">
-      <h1>Ofertas</h1>
-      <p className="muted">Elige una. Se descuenta al cumplir la condición.</p>
-      <ul className="offers">
-        {OFFERS.map((o) => {
-          const active = o.id === offerId;
-          return (
-            <li key={o.id} className={active ? 'active' : ''}>
-              <span className="value">−{o.value}</span>
-              <div><h2>{o.title}</h2><p>{o.description}</p></div>
-              <Photo slug={o.art} />
-              {active && <p className="state" role="status">{quote.missing || `Aplicada: ahorras ${formatPrice(quote.discount)}.`}</p>}
-              <button type="button" className={active ? 'btn line' : 'btn'} onClick={() => setOfferId(active ? null : o.id)}>
-                {active ? 'Quitar' : 'Usar oferta'}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {offerId && quote.missing && <button type="button" className="btn wide" onClick={goMenu}>Ir al menú</button>}
-    </section>
-  );
-}
-
-export function Cart({ lines, quote, offerId, setOfferId, setQty, name, confirm, onClose }) {
-  const [customer, setCustomer] = useState(name);
+// --- Acceso ---
+export function Access({ notice, onEnter }) {
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState(notice);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!customer.trim()) {
-      setError('Escribe tu nombre para la orden.');
-      return;
-    }
+    const data = formData(e);
     setBusy(true);
     setError('');
-    const problem = await confirm(customer.trim());
-    if (problem) {
-      setError(problem);
+    try {
+      onEnter(await (creating ? register(data) : login(data)));
+    } catch (err) {
+      setError(err.message);
       setBusy(false);
     }
   };
 
-  if (lines.length === 0) {
-    return (
-      <Sheet title="Mi orden" onClose={onClose}>
-        <p className="muted">Tu orden está vacía.</p>
-        <button type="button" className="btn wide" onClick={onClose}>Elegir del menú</button>
-      </Sheet>
-    );
-  }
   return (
-    <Sheet title="Mi orden" onClose={onClose}>
-      <form onSubmit={submit} noValidate>
-        <ul className="cart">
-          {lines.map((l) => (
-            <li key={l.slug}>
-              <Photo slug={l.slug} />
-              <div><strong>{l.name}</strong><span className="muted">{formatPrice(l.price * l.qty)}</span></div>
-              <Stepper qty={l.qty} max={Math.min(l.stock, MAX_QTY)} name={l.name} onChange={(n) => setQty(l, n)} />
+    <main className="access">
+      <div className="hello"><Ring dish={findDish('ceviche')} /><strong>{BRAND}</strong></div>
+      <form className="form" onSubmit={submit} noValidate>
+        <h1>{creating ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>
+        {error && <p className="alert" role="alert">{error}</p>}
+        {creating && <ProfileFields />}
+        <label>Correo<input name="email" type="email" autoComplete="email" /></label>
+        <label>Contraseña<input name="password" type="password" maxLength="200" autoComplete={creating ? 'new-password' : 'current-password'} />{creating && <small>Al menos 8 caracteres.</small>}</label>
+        <button className="btn" disabled={busy}>{busy ? 'Un momento…' : creating ? 'Crear cuenta' : 'Entrar'}</button>
+        <button type="button" className="link" onClick={() => { setCreating(!creating); setError(''); }}>{creating ? 'Ya tengo cuenta' : 'Crear una cuenta'}</button>
+      </form>
+    </main>
+  );
+}
+
+// --- Perfil ---
+export function Profile({ account, onChange, onLeave }) {
+  const { user, visits, picks, today } = account;
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (work) => {
+    setBusy(true);
+    setError('');
+    try { await work(); } catch (err) {
+      if (err.status === 401) onLeave();
+      setError(err.message);
+    }
+    setBusy(false);
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const data = formData(e);
+    run(async () => { onChange(await updateMe(data)); setEditing(false); });
+  };
+
+  return (
+    <>
+      <header className="top">
+        <h1>Hola, {user.name.split(' ')[0]}</h1>
+        <Pref id={user.preference} />
+      </header>
+      <dl className="stats">
+        <div><dt>Racha</dt><dd>{plural(streakOf(visits, today), 'día', 'días')}</dd></div>
+        <div><dt>Con sesión</dt><dd>{plural(visits.length, 'día', 'días')}</dd></div>
+        <div><dt>Elegiste</dt><dd>{plural(picks.length, 'plato', 'platos')}</dd></div>
+      </dl>
+      <section>
+        <h2>Tus datos</h2>
+        {error && <p className="alert" role="alert">{error}</p>}
+        {editing ? (
+          <form className="form" onSubmit={submit} noValidate>
+            <ProfileFields user={user} />
+            <button className="btn" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
+            <button type="button" className="link" onClick={() => { setEditing(false); setError(''); }}>Cancelar</button>
+          </form>
+        ) : (
+          <>
+            <dl className="data">
+              <div><dt>Nombre</dt><dd>{user.name}</dd></div>
+              <div><dt>Correo</dt><dd>{user.email}</dd></div>
+              <div><dt>Edad</dt><dd>{Number(today.slice(0, 4)) - user.birthYear} años este año</dd></div>
+              <div><dt>Tipo de comida</dt><dd>{PREFERENCES[user.preference].label}</dd></div>
+            </dl>
+            <button type="button" className="btn line wide" onClick={() => setEditing(true)}>Editar mis datos</button>
+          </>
+        )}
+      </section>
+      <div className="foot">
+        <a className="link" href="/">Ir a la web</a>
+        <button type="button" className="link" disabled={busy} onClick={() => run(async () => { await logout(); onLeave(); })}>Cerrar sesión</button>
+      </div>
+    </>
+  );
+}
+
+// --- Comida ---
+export function Food({ account, onPick }) {
+  const { user, picks, today } = account;
+  const [filter, setFilter] = useState(user.preference);
+  const [open, setOpen] = useState(null);
+  const chosen = picks.filter((p) => p.day === today).map((p) => findDish(p.slug)).filter(Boolean);
+  const isChosen = (dish) => chosen.includes(dish);
+  const shown = DISHES.filter((d) => !isChosen(d) && (filter === 'todos' || d.preference === filter));
+  const kcal = chosen.reduce((n, d) => n + nutritionOf(d).kcal, 0);
+
+  return (
+    <>
+      <header className="top">
+        <h1>Tu comida de hoy</h1>
+        <p>{chosen.length ? `${plural(chosen.length, 'plato', 'platos')}, ${kcal} kcal en total.` : 'Aún no eliges nada. Empieza por un plato de abajo.'}</p>
+      </header>
+      {chosen.map((dish) => <Chosen key={dish.slug} dish={dish} day={today} onOpen={() => setOpen(dish)} onRemove={() => onPick(dish.slug, false)} />)}
+
+      <section>
+        <h2>{chosen.length ? 'Elige otro plato' : 'Elige un plato'}</h2>
+        <div className="chips" role="group" aria-label="Filtrar por tipo de comida">
+          {[['todos', 'Todos'], ...Object.entries(PREFERENCES).map(([id, p]) => [id, p.label])].map(([id, label]) => (
+            <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{id !== 'todos' && <PrefIcon id={id} />}{label}</button>
+          ))}
+        </div>
+        {shown.length === 0 && <p className="muted">Ya elegiste todos los platos de este tipo.</p>}
+        <ul className="list">
+          {shown.map((dish) => (
+            <li key={dish.slug}>
+              <button type="button" onClick={() => setOpen(dish)}>
+                <Ring dish={dish} />
+                <span><strong>{dish.name}</strong><span>{nutritionOf(dish).kcal} kcal, {dish.minutes} min</span><Pref id={dish.preference} /></span>
+              </button>
             </li>
           ))}
         </ul>
-        <label htmlFor="offer">Oferta</label>
-        <select id="offer" value={offerId || ''} onChange={(e) => setOfferId(e.target.value || null)}>
-          <option value="">Sin oferta</option>
-          {OFFERS.map((o) => <option key={o.id} value={o.id}>{o.title} (−{o.value})</option>)}
-        </select>
-        {quote.missing && <p className="hint">{quote.missing}</p>}
-        <label htmlFor="customer">Nombre para la orden</label>
-        <input id="customer" value={customer} maxLength={60} autoComplete="given-name" onChange={(e) => setCustomer(e.target.value)} />
-        <dl className="totals">
-          <div><dt>Subtotal</dt><dd>{formatPrice(quote.subtotal)}</dd></div>
-          {quote.discount > 0 && <div><dt>Descuento</dt><dd>−{formatPrice(quote.discount)}</dd></div>}
-          <div className="total"><dt>Total</dt><dd>{formatPrice(quote.total)}</dd></div>
-        </dl>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn wide" disabled={busy}>{busy ? 'Enviando…' : 'Confirmar orden'}</button>
-        <p className="muted small">Compra simulada: no se cobra nada.</p>
-      </form>
+      </section>
+      {open && <Detail dish={open} chosen={isChosen(open)} onClose={() => setOpen(null)} onPick={onPick} />}
+    </>
+  );
+}
+
+function Chosen({ dish, day, onOpen, onRemove }) {
+  // Los pasos marcados se guardan solo en este celular y solo para hoy.
+  const key = `steps:${dish.slug}`;
+  const [done, setDone] = useState(() => { const s = load(key, null); return s?.day === day ? s.done : []; });
+  const toggle = (i) => {
+    const next = done.includes(i) ? done.filter((n) => n !== i) : [...done, i];
+    setDone(next);
+    save(key, { day, done: next });
+  };
+  return (
+    <article className="chosen">
+      <button type="button" className="head" onClick={onOpen} aria-label={`Ver detalles de ${dish.name}`}>
+        <Ring dish={dish} />
+        <span><strong>{dish.name}</strong><span>{nutritionOf(dish).kcal} kcal, {nutritionOf(dish).portion} g</span></span>
+      </button>
+      <h3>Preparación <small>{done.length} de {dish.steps.length} pasos</small></h3>
+      <ol>
+        {dish.steps.map((s, i) => <li key={s}><label><input type="checkbox" checked={done.includes(i)} onChange={() => toggle(i)} /><span>{s}</span></label></li>)}
+      </ol>
+      <button type="button" className="link" onClick={onRemove}>Quitar de hoy</button>
+    </article>
+  );
+}
+
+function Detail({ dish, chosen, onClose, onPick }) {
+  const [busy, setBusy] = useState(false);
+  const n = nutritionOf(dish);
+  const save = async () => { setBusy(true); await onPick(dish.slug, !chosen); onClose(); };
+  return (
+    <Sheet title={dish.name} onClose={onClose}>
+      <Pref id={dish.preference} />
+      <p>{dish.description}</p>
+      <Facts dish={dish} />
+      <Plate dish={dish} />
+      <ul className="serve">
+        {n.parts.map((p) => <li key={p.id}><i style={{ '--c': p.color }} /><span><b>{p.label}</b>{p.foods.map((f) => `${f.name}, ${f.grams} g`).join('. ')}</span><b>{p.percent}%</b></li>)}
+      </ul>
+      <div className="tip"><h3>Suplemento sugerido: {dish.supplement[0]}</h3><p>{dish.supplement[1]}</p><small>Es opcional. Consúltalo antes con un profesional de salud.</small></div>
+      <h3>Ingredientes</h3>
+      <ul className="dots">{dish.ingredients.map((i) => <li key={i}>{i}</li>)}</ul>
+      {dish.vegan && <p><strong>Versión vegana:</strong> {dish.vegan}</p>}
+      <h3>Preparación</h3>
+      <ol className="steps">{dish.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+      <div className="act"><button type="button" className="btn" disabled={busy} onClick={save}>{busy ? 'Guardando…' : chosen ? 'Quitar de hoy' : 'Elegir para hoy'}</button></div>
     </Sheet>
   );
 }
 
-export function Orders({ orders, repeat, goMenu }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 2000);
-    return () => clearInterval(timer);
-  }, []);
+// --- Calendario ---
+export function Calendar({ account }) {
+  const { visits, picks, today } = account;
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [day, setDay] = useState(today);
+  const on = new Set(visits);
+  const first = (visits[0] || today).slice(0, 7);
+  const dishes = picks.filter((p) => p.day === day).map((p) => findDish(p.slug)).filter(Boolean);
+  const inMonth = visits.filter((v) => v.startsWith(month)).length;
 
-  if (orders.length === 0) {
-    return (
-      <section className="pad">
-        <h1>Órdenes</h1>
-        <div className="empty">
-          <div className="sunset"><img src="/burgers/portada.webp" alt="" width="679" height="907" /></div>
-          <p>Aquí verás tus órdenes y cómo avanzan.</p>
-          <button type="button" className="btn" onClick={goMenu}>Elegir del menú</button>
+  return (
+    <>
+      <header className="top">
+        <h1>Tu calendario</h1>
+        <p>Racha actual: {plural(streakOf(visits, today), 'día', 'días')}. {plural(inMonth, 'día', 'días')} con sesión en este mes.</p>
+      </header>
+      <section>
+        <div className="cal-head">
+          <button type="button" aria-label="Mes anterior" disabled={month <= first} onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
+          <h3 aria-live="polite">{monthLabel(month)}</h3>
+          <button type="button" aria-label="Mes siguiente" disabled={month >= today.slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
         </div>
+        <table className="cal">
+          <thead><tr>{WEEKDAYS.map(([short, long]) => <th key={short} scope="col" abbr={long}>{short}</th>)}</tr></thead>
+          <tbody>
+            {monthWeeks(month).map((week, w) => (
+              <tr key={w}>
+                {week.map((d, i) => (
+                  <td key={d || i}>
+                    {d && (
+                      <button type="button" disabled={d > today} aria-pressed={d === day} onClick={() => setDay(d)}
+                        className={`day${on.has(d) ? ' on' : ''}${d === today ? ' today' : ''}`}
+                        aria-label={`${dayLabel(d)}${d === today ? ', hoy' : ''}${on.has(d) ? ', iniciaste sesión' : ''}`}>{Number(d.slice(8))}</button>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ul className="key"><li><i className="on" />Iniciaste sesión</li><li><i className="now" />Hoy</li></ul>
       </section>
-    );
-  }
-  return (
-    <section className="pad">
-      <h1>Órdenes</h1>
-      <ul className="orders">
-        {orders.map((o) => {
-          const elapsed = (now - o.acceptedAt) / 1000;
-          const step = STEPS.filter(([, from]) => elapsed >= from).length || 1;
-          return (
-            <li key={o.ref}>
-              <div className="between">
-                <h2>Orden {o.ref.slice(0, 5).toUpperCase()}</h2>
-                <time className="muted" dateTime={o.createdAt}>
-                  {new Date(o.createdAt).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </div>
-              {o.status === 'aceptada' && (
-                <ol className="steps" aria-label={`Estado: ${STEPS[step - 1][0]}`}>
-                  {STEPS.map(([label], i) => <li key={label} className={i < step ? 'done' : ''}>{label}</li>)}
-                </ol>
-              )}
-              {o.status === 'pendiente' && <p className="hint" role="status">Por enviar. La mandaremos en cuanto haya conexión.</p>}
-              {o.status === 'rechazada' && <p className="error">No se aceptó: {o.error}</p>}
-              <ul className="lines">
-                {o.items.map((i) => <li key={i.slug}><span>{i.qty} × {i.name}</span><span>{formatPrice(i.price * i.qty)}</span></li>)}
-              </ul>
-              {o.discount > 0 && <div className="between muted"><span>Descuento</span><span>−{formatPrice(o.discount)}</span></div>}
-              <div className="between">
-                <strong className="price">{formatPrice(o.total)}</strong>
-                <button type="button" className="add" onClick={() => repeat(o)}>Pedir de nuevo</button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-export function Profile({ profile, setProfile, orders, installPrompt, clearInstall }) {
-  const done = orders.filter((o) => o.status === 'aceptada');
-  const counts = {};
-  done.forEach((o) => o.items.forEach((i) => { counts[i.slug] = (counts[i.slug] || 0) + i.qty; }));
-  const units = Object.values(counts).reduce((a, b) => a + b, 0);
-  const topSlug = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const favorite = BURGERS.find((b) => b.slug === topSlug);
-
-  const install = async () => {
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    clearInstall();
-  };
-
-  return (
-    <section className="pad">
-      <h1>Perfil</h1>
-      <label htmlFor="name">Tu nombre</label>
-      <input id="name" value={profile.name} maxLength={60} autoComplete="given-name" placeholder="Para llamarte cuando esté lista"
-        onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
-      <dl className="stats">
-        <div><dt>Órdenes</dt><dd>{done.length}</dd></div>
-        <div><dt>Hamburguesas</dt><dd>{units}</dd></div>
-        <div><dt>Total</dt><dd>{formatPrice(done.reduce((n, o) => n + o.total, 0))}</dd></div>
-      </dl>
-      {favorite && (
-        <div className="favorite">
-          <Photo slug={favorite.slug} />
-          <div><span>Tu favorita</span><h2>{favorite.name}</h2></div>
-        </div>
-      )}
-      {installPrompt
-        ? <button type="button" className="btn wide" onClick={install}>Instalar la app</button>
-        : <p className="muted">Para instalar la app, usa «Agregar a pantalla de inicio» en el menú de tu navegador.</p>}
-      <p className="muted">Tu nombre y tus órdenes se guardan en este dispositivo y se envían al local al confirmar.</p>
-      <a href="/">Ir a la web</a>
-    </section>
+      <section className="of-day" aria-live="polite">
+        <h2>{dayLabel(day)}</h2>
+        <p className="muted">{on.has(day) ? 'Iniciaste sesión este día.' : 'No iniciaste sesión este día.'}{dishes.length === 0 && ' Sin platos elegidos.'}</p>
+        <ul className="list">
+          {dishes.map((dish) => <li key={dish.slug}><div><Ring dish={dish} /><span><strong>{dish.name}</strong><span>{nutritionOf(dish).kcal} kcal</span></span></div></li>)}
+        </ul>
+      </section>
+    </>
   );
 }

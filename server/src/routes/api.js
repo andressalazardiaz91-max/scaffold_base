@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { isAdmin, requireAdmin, login, logout } = require('../auth');
+const accounts = require('../accounts');
 const dns = require('dns').promises;
 const os = require('os');
 const net = require('net');
@@ -32,52 +33,20 @@ router.get('/health', handle(async (req, res) => {
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     version: '1.0.0',
-    platform: 'Hamburger Rapid',
+    platform: 'Cooking with Molly',
     database: isAdmin(req) ? database : { mode, configured, connected }
   });
 }));
 
-// Carta
-router.get('/products', handle(async (req, res) => {
-  const products = await db.getProducts();
-  res.json({ success: true, count: products.length, data: products });
-}));
-
-router.post('/products', requireAdmin, handle(async (req, res) => {
-  const { name, level, price, stock, description, layers } = req.body || {};
-  const value = Number(price);
-  if (typeof name !== 'string' || !name.trim() || !Number.isFinite(value) || value <= 0) {
-    throw new db.ApiError(400, 'Nombre y precio mayor a 0 son requeridos.');
-  }
-  const product = await db.addProduct({ name: name.trim(), level, price: value, stock, description, layers });
-  res.status(201).json({ success: true, message: 'Hamburguesa creada', data: product });
-}));
-
-router.delete('/products/:id', requireAdmin, handle(async (req, res) => {
-  await db.deleteProduct(req.params.id);
-  res.json({ success: true, message: `Hamburguesa ${req.params.id} eliminada.` });
-}));
-
-// Restablece la carta y el stock
-router.post('/reset', requireAdmin, handle(async (req, res) => {
-  await db.resetProducts();
-  res.json({ success: true, message: 'Carta restablecida.' });
-}));
-
-// Orden simulada desde la PWA: no hay cobro. Los precios los pone el servidor.
-router.post('/orders', handle(async (req, res) => {
-  const { ref, customer, items, offerId } = req.body || {};
-  const isId = (v) => typeof v === 'string' && /^[\w-]{8,64}$/.test(v);
-  const name = typeof customer?.name === 'string' ? customer.name.trim() : '';
-  const validItems = Array.isArray(items) && items.length > 0 && items.length <= 50
-    && items.every((i) => i && typeof i.slug === 'string' && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 20)
-    && new Set(items.map((i) => i.slug)).size === items.length;
-  if (!isId(ref) || !isId(customer?.id) || !name || name.length > 60 || !validItems) {
-    throw new db.ApiError(400, 'La orden está incompleta.');
-  }
-  const order = await db.createOrder({ ref, customer: { id: customer.id, name }, items, offerId });
-  res.status(201).json({ success: true, data: order });
-}));
+// Cuentas, calendario y platos elegidos. Nada de esto se guarda en cachés.
+router.use(['/auth', '/me'], (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.post('/auth/register', handle(accounts.register));
+router.post('/auth/login', handle(accounts.login));
+router.post('/auth/logout', handle(accounts.logout));
+router.get('/me', handle(accounts.me));
+router.patch('/me', handle(accounts.updateMe));
+router.put('/me/picks/:slug', handle(accounts.pick(true)));
+router.delete('/me/picks/:slug', handle(accounts.pick(false)));
 
 // Métricas del panel administrativo
 router.get('/stats', requireAdmin, handle(async (req, res) => {

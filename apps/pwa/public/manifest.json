@@ -1,12 +1,12 @@
 {
-  "name": "Hamburger Rapid",
-  "short_name": "Burger Rapid",
-  "description": "Arma tu orden de hamburguesas desde el celular",
+  "name": "Cooking with Molly",
+  "short_name": "Molly",
+  "description": "Tus platos peruanos, su preparación y tu calendario",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#ffe08a",
+  "theme_color": "#f0f7ec",
   "orientation": "portrait",
   "icons": [
     {

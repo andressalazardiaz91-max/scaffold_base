@@ -1,0 +1,46 @@
+---
+import { WEEKDAYS } from '../../../shared/account.mjs';
+---
+<div class="box" id="mes">
+  <div class="cal-head">
+    <button type="button" data-move="-1" aria-label="Mes anterior">‹</button>
+    <h3 aria-live="polite">Calendario</h3>
+    <button type="button" data-move="1" aria-label="Mes siguiente">›</button>
+  </div>
+  <table class="cal">
+    <thead><tr>{WEEKDAYS.map(([short, long]) => <th scope="col" abbr={long}>{short}</th>)}</tr></thead>
+    <tbody></tbody>
+  </table>
+  <ul class="key"><li><i class="on"></i>Iniciaste sesión</li><li><i class="now"></i>Hoy</li></ul>
+</div>
+
+<script>
+  import { dayLabel, limaToday, monthLabel, monthWeeks, shiftMonth } from '../../../shared/account.mjs';
+  import { onAccount, type Account } from '../scripts/session';
+
+  const box = document.querySelector('#mes')!;
+  const [prev, next] = box.querySelectorAll<HTMLButtonElement>('[data-move]');
+  let account: Account = null;
+  let month = limaToday().slice(0, 7);
+
+  function draw() {
+    const today = account?.today || limaToday();
+    const visits = new Set(account?.visits || []);
+    box.querySelector('h3')!.textContent = monthLabel(month);
+    next.disabled = month >= today.slice(0, 7);
+    prev.disabled = !account || month <= (account.visits[0] || today).slice(0, 7);
+    box.querySelector('tbody')!.innerHTML = monthWeeks(month).map((week) => `<tr>${week.map((day) => {
+      if (!day) return '<td></td>';
+      const on = visits.has(day);
+      const label = `${dayLabel(day)}${day === today ? ', hoy' : ''}${on ? ', iniciaste sesión' : ''}`;
+      return `<td><span class="day${on ? ' on' : ''}${day === today ? ' today' : ''}" role="img" aria-label="${label}">${Number(day.slice(8))}</span></td>`;
+    }).join('')}</tr>`).join('');
+  }
+  [prev, next].forEach((b) => b.addEventListener('click', () => { month = shiftMonth(month, Number(b.dataset.move)); draw(); }));
+  onAccount((a) => { account = a; month = (a?.today || limaToday()).slice(0, 7); draw(); });
+  draw();
+</script>
+
+<style>
+  .box { padding: clamp(18px, 3vw, 30px); border-radius: 24px; background: #fff; }
+</style>

@@ -1,0 +1,7 @@
+---
+import { nutritionOf } from '../../../shared/dishes.mjs';
+const { dish } = Astro.props;
+---
+<ul class="parts" aria-label="Distribución del plato">
+  {nutritionOf(dish).parts.map((p) => <li><i style={`--c:${p.color}`}></i><span><b>{p.percent}%</b> {p.label}</span></li>)}
+</ul>

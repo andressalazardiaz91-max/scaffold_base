@@ -1,12 +1,12 @@
-# Hamburger Rapid
+# Cooking with Molly
 
-Landing, app móvil y panel administrativo de un local de hamburguesas. Las compras son **simuladas**: no hay cobro.
+Platos peruanos con calorías, porción justa, suplemento sugerido y preparación, según el tipo de comida de cada persona.
 
 | Ruta | Carpeta | Qué es |
 |---|---|---|
-| `/` | `apps/ecommerce` | Landing con la carta de 10 hamburguesas y una página de detalle para cada una (Astro) |
-| `/app` | `apps/pwa` | App móvil instalable: Menú, Ofertas, Órdenes y Perfil (React) |
-| `/admin` | `apps/admin` | Hamburguesas disponibles, clientes según consumo y estado de la base (React) |
+| `/` | `apps/ecommerce` | Web con 12 platos, una página por plato, inicio de sesión y calendario (Astro) |
+| `/app` | `apps/pwa` | App móvil instalable: Perfil, Comida y Calendario (React) |
+| `/admin` | `apps/admin` | Gráficos de tipo de comida, edades y platos más elegidos (React) |
 | `/api` | `server` | API y servidor de las tres apps (Express, MySQL) |
 
 ## Ejecutar
@@ -19,22 +19,27 @@ npm run build:all
 npm start            # http://localhost:3000
 ```
 
-Con Docker: `docker build -t hamburger-rapid . && docker run -p 3000:3000 -e ADMIN_PASSWORD=<tu-contraseña> hamburger-rapid`
+Con Docker: `docker build -t cooking-with-molly . && docker run -p 3000:3000 -e ADMIN_PASSWORD=<tu-contraseña> cooking-with-molly`
 
-## Cambiar la carta
+## Cambiar los platos
 
-`apps/shared/menu.mjs` contiene hamburguesas, precios, ofertas y moneda. `apps/shared/theme.css` contiene la paleta.
-Las proteínas y grasas se suman a partir de los ingredientes (`layers`) de cada hamburguesa. Son **valores estimados** (`INGREDIENTS`): cámbialos por los de tus proveedores.
+`apps/shared/dishes.mjs` contiene los platos, sus porciones, suplementos y pasos. `apps/shared/theme.css` contiene la paleta.
 
-Las fotos están en `apps/ecommerce/public/burgers`: `<slug>.webp` (1000 px) y `<slug>-mini.webp` (420 px). Provienen de [Unsplash](https://unsplash.com/license), de uso comercial gratuito.
+Las calorías, los macros y la distribución del plato se calculan con los gramos de `plate` y la tabla `FOODS`. Son **valores estimados**: un nutricionista debe validarlos, igual que los suplementos, antes de publicar.
 
-Los textos e ingredientes se actualizan solos en MySQL al arrancar. Para aplicar también precios, stock u hamburguesas nuevas, usa `POST /api/reset` (requiere sesión de administrador), que restablece carta y stock y conserva órdenes y clientes.
+Las fotos están en `apps/ecommerce/public/platos`: `<slug>.webp` (800 px) y `<slug>-mini.webp` (320 px). Vienen de Wikimedia Commons. Varias licencias obligan a citar al autor: si cambias una foto, actualiza `apps/ecommerce/src/credits.json`, que alimenta `/creditos`. Si agregas un plato, suma su foto a `apps/pwa/public/sw.js` para que se vea sin conexión.
+
+## Cuentas y calendario
+
+Cada persona se registra con nombre, correo, contraseña, año de nacimiento (desde 13 años) y tipo de comida. La misma sesión sirve en la web y en la app, y dura 30 días. Un día queda marcado cuando la persona inicia sesión o abre la web o la app con la sesión abierta. Los días se cuentan con la hora de Lima.
+
+Las contraseñas se guardan cifradas con scrypt. Aún no hay recuperación de contraseña ni verificación de correo.
 
 ## Base de datos
 
-Define `DATABASE_URL`, o bien `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`. Las tablas `burgers`, `customers`, `orders` y `order_items` se crean solas.
+Define `DATABASE_URL`, o bien `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`. Las tablas `molly_users`, `molly_sessions`, `molly_visits` y `molly_picks` se crean solas.
 
-Sin esas variables, el servidor trabaja en memoria con clientes de ejemplo y los datos se pierden al reiniciar.
+Sin esas variables, el servidor trabaja en memoria con 24 personas de ejemplo en el panel, y las cuentas se pierden al reiniciar.
 
 ## Acceso de administrador
 
@@ -43,10 +48,10 @@ Sin esas variables, el servidor trabaja en memoria con clientes de ejemplo y los
 - **En local**, sin esa variable, el servidor genera una contraseña temporal en cada arranque y la muestra en la consola.
 - **En producción** (`NODE_ENV=production`, como en la imagen Docker) es obligatoria: sin ella el acceso queda cerrado.
 
-La sesión dura 12 horas y se cierra al reiniciar el servidor. Tras 5 intentos fallidos, esa IP espera 15 minutos. Publica siempre con HTTPS.
+La sesión de administrador dura 12 horas y se cierra al reiniciar el servidor. Tras 5 intentos fallidos, esa IP espera 15 minutos. Publica siempre con HTTPS.
 
-| Público | Solo administrador |
+| Acceso | Rutas |
 |---|---|
-| `GET /api/health` (sin datos del servidor MySQL) | `GET /api/stats` |
-| `GET /api/products` | `POST /api/products`, `DELETE /api/products/:id` |
-| `POST /api/orders` | `POST /api/reset`, `GET /api/debug-network` |
+| Público | `GET /api/health`, `GET /api/me` (vacío sin sesión), `POST /api/auth/register`, `/login`, `/logout` |
+| Con cuenta | `PATCH /api/me`, `PUT` y `DELETE /api/me/picks/:slug` |
+| Administrador | `GET /api/stats`, `GET /api/debug-network` |

@@ -81,28 +81,27 @@ if (hasBuild(ecommercePath)) {
       <html lang="es">
       <head>
         <meta charset="UTF-8" />
-        <title>Hamburger Rapid</title>
+        <title>Cooking with Molly</title>
         <style>
-          body { font-family: system-ui, -apple-system, sans-serif; background: #ffe08a; color: #2b1512; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+          body { font-family: system-ui, -apple-system, sans-serif; background: #eef6ea; color: #33123a; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
           .card { background: #fff; padding: 2.5rem; border-radius: 1rem; max-width: 650px; text-align: center;  }
-          h1 { color: #2b1512; margin-bottom: 0.5rem; }
-          .badge { display: inline-block; background: #2b1512; color: white; padding: 0.35rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; margin-bottom: 1.5rem; }
+          h1 { color: #33123a; margin-bottom: 0.5rem; }
+          .badge { display: inline-block; background: #33123a; color: white; padding: 0.35rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; margin-bottom: 1.5rem; }
           .links { display: flex; gap: 1rem; justify-content: center; margin-top: 2rem; flex-wrap: wrap; }
-          .btn { background: #cc1f1a; color: white; text-decoration: none; padding: 0.75rem 1.25rem; border-radius: 0.5rem; font-weight: 600; transition: background 0.2s; }
-          .btn:hover { background: #a31511; }
-          .status { text-align: left; background: #fff8e6; padding: 1rem; border-radius: 0.5rem; font-family: monospace; font-size: 0.85rem; margin-top: 1.5rem; }
+          .btn { background: #6d2374; color: white; text-decoration: none; padding: 0.75rem 1.25rem; border-radius: 0.5rem; font-weight: 600; transition: background 0.2s; }
+          .btn:hover { background: #551a5b; }
+          .status { text-align: left; background: #eef6ea; padding: 1rem; border-radius: 0.5rem; font-family: monospace; font-size: 0.85rem; margin-top: 1.5rem; }
         </style>
       </head>
       <body>
         <div class="card">
-          <h1>🚀 Hamburger Rapid</h1>
+          <h1>🚀 Cooking with Molly</h1>
           <div class="badge">Listo para Dokploy CI/CD</div>
           <p>Servidor backend activo. Si estás viendo esta pantalla localmente, ejecuta <code>npm run build:all</code> para compilar las 3 capas, o despliega en Dokploy usando el <code>Dockerfile</code>.</p>
           <div class="links">
             <a class="btn" href="/app">📱 PWA Mobile</a>
             <a class="btn" href="/admin">⚙️ Panel Admin</a>
             <a class="btn" href="/api/health">🩺 Health Check</a>
-            <a class="btn" href="/api/products">🍔 API Carta</a>
           </div>
           <div class="status">
             <div>• Puerto: ${PORT}</div>
@@ -121,7 +120,7 @@ async function start() {
   await db.initDB();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`=======================================================`);
-    console.log(`🚀 Hamburger Rapid ejecutándose en puerto ${PORT}`);
+    console.log(`🚀 Cooking with Molly ejecutándose en puerto ${PORT}`);
     console.log(`   - E-commerce:  http://localhost:${PORT}/`);
     console.log(`   - PWA Mobile:  http://localhost:${PORT}/app`);
     console.log(`   - Panel Admin: http://localhost:${PORT}/admin`);
